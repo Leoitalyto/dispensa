@@ -1180,6 +1180,47 @@ def ca_stato_pagamento(d, docs, oggi_):
     return ("scaduta", -g) if g < 0 else ("da_pagare", g)
 
 
+def ca_stato_documento(d, docs, spese, oggi_):
+    """Lo stato di pagamento di QUALSIASI documento, per vederlo a colpo d'occhio nei Documenti:
+    ('pagata', data, testo) · ('da_pagare', giorni, testo) · ('scaduta', giorni, testo) · None (documento senza pagamenti, es. un manuale).
+    - ricevuta di pagamento → pagata;  - bolletta/fattura → come ca_stato_pagamento (ricevuta, pagata_il, addebito in conto, scadenza);
+    - documento usato come ricevuta sotto una rata dell'Amministrazione → pagata;  - documento allegato a una spesa dell'Amministrazione
+      (preventivo, sollecito, verbale con le rate…) → lo stato di quella spesa: tutta pagata, oppure la prossima rata da pagare/scaduta."""
+    did = d.get("id")
+    if str(d.get("tipo") or "").startswith("Ricevuta"):
+        return "pagata", (d.get("data_doc") or ""), "Ricevuta: pagamento fatto"
+    st_ = ca_stato_pagamento(d, docs, oggi_) if docs is not None else None
+    if st_:
+        return st_[0], st_[1], ""
+    for sp in spese or []:
+        for r in sp.get("rate") or []:
+            for p in r.get("pagamenti") or []:
+                if did and (did in (p.get("ricevute") or []) or p.get("ricevuta_id") == did):
+                    return "pagata", (p.get("data") or ""), "Ricevuta di «" + str(sp.get("descrizione") or "spesa") + "»"
+    for sp in spese or []:
+        if not did or did not in (sp.get("allegati") or []):
+            continue
+        aperte, ultima = [], ""
+        for r in sorted(sp.get("rate") or [], key=lambda r: str(r.get("scadenza") or "")):
+            pagato = sum(float(p.get("importo") or 0) for p in r.get("pagamenti") or [])
+            ultima = max([ultima] + [str(p.get("data") or "") for p in r.get("pagamenti") or []])
+            if pagato + 0.005 < float(r.get("importo") or 0):
+                aperte.append((r, round(float(r.get("importo") or 0) - pagato, 2)))
+        nome = str(sp.get("descrizione") or "spesa")
+        if not sp.get("rate"):
+            continue
+        if not aperte:
+            return "pagata", ultima, f"«{nome}» tutta pagata"
+        r, resto = aperte[0]
+        sc = _data(r.get("scadenza"))
+        g = (sc - oggi_).days if sc and oggi_ else None
+        txt = f"«{nome}»: rata {r.get('n')} € {ca_importo_fmt(resto)}" + (f" · {len(aperte)} rate da pagare" if len(aperte) > 1 else "")
+        if g is not None and g < 0:
+            return "scaduta", -g, txt
+        return "da_pagare", g, txt
+    return None
+
+
 def ca_candidate_bollette(docs, campi, escludi_id=None):
     """Le bollette ancora NON pagate che potrebbero essere quelle di una ricevuta o di uno screenshot di pagamento, dalla più probabile: [{id, punti, esatto, motivi}]."""
     v = lambda k: (campi.get(k) or {}).get("valore", "") if isinstance(campi.get(k), dict) else (campi.get(k) or "")
@@ -2002,7 +2043,11 @@ text-shadow:0 0 6px #ff7aa0,0 0 12px #ff3d6e;box-shadow:0 0 5px #ff3d6e,0 0 14px
 @media (prefers-reduced-motion:no-preference){[class*="st-key-neon_"] button{animation:neonRosso 1.5s ease-in-out infinite}[class*="st-key-neonA_"] button{animation:neonAmbra 1.7s ease-in-out infinite}}
 @keyframes neonRosso{0%,100%{box-shadow:0 0 4px #ff3d6e,0 0 10px #ff3d6e,inset 0 0 4px #ff3d6e}50%{box-shadow:0 0 12px #ff3d6e,0 0 30px #ff3d6e,0 0 52px #ff1f5a,inset 0 0 12px #ff3d6e}}
 """+_CA_NEON_CSS+"""
-@keyframes neonAmbra{0%,100%{box-shadow:0 0 4px #ffb300,0 0 10px #ffb300,inset 0 0 4px #ffb300}50%{box-shadow:0 0 12px #ffb300,0 0 30px #ffb300,0 0 50px #ff9800,inset 0 0 12px #ffb300}}.ca-ok{background:#e8f5e9;color:#1b5e20}.ca-presto{background:#fff3e0;color:#bf360c}.ca-scaduta{background:#eceff1;color:#263238}.ca-neutro{background:#e3f2fd;color:#0d47a1}
+@keyframes neonAmbra{0%,100%{box-shadow:0 0 4px #ffb300,0 0 10px #ffb300,inset 0 0 4px #ffb300}50%{box-shadow:0 0 12px #ffb300,0 0 30px #ffb300,0 0 50px #ff9800,inset 0 0 12px #ffb300}}.ca-ok{background:#e8f5e9;color:#1b5e20}.ca-stato{display:block;margin:-2px 0 8px;padding:7px 12px;border-radius:12px;font-weight:900;font-size:1.02rem;letter-spacing:.3px;color:#fff;line-height:1.3}
+.ca-stato-sub{display:block;font-weight:600;font-size:.82rem;letter-spacing:0;opacity:.95}
+.ca-stato-pagata{background:linear-gradient(90deg,#1b7f3b,#2e9d52);box-shadow:0 0 8px rgba(46,157,82,.55)}
+.ca-stato-da_pagare{background:linear-gradient(90deg,#d35400,#f39c12);box-shadow:0 0 8px rgba(243,156,18,.6)}
+.ca-stato-scaduta{background:linear-gradient(90deg,#b71c1c,#e53935);box-shadow:0 0 10px rgba(229,57,53,.7)}.ca-presto{background:#fff3e0;color:#bf360c}.ca-scaduta{background:#eceff1;color:#263238}.ca-neutro{background:#e3f2fd;color:#0d47a1}
 </style>"""
 
 
@@ -2412,11 +2457,14 @@ def _ca_riga_documento(d, beni_nomi, pre="", docs=None):
     k = f"{pre}{d['id']}"
     stato_p = ca_stato_pagamento(d, docs, oggi()) if docs is not None else None
     chip_p = ""
-    if stato_p:
-        quando = {"pagata": lambda v: "✅ Pagata" + (f" il {_ca_data_it(v)}" if v else ""),
-                  "da_pagare": lambda g: "⏳ Da pagare" + ("" if g is None else " oggi" if g == 0 else f" entro {g} giorni"),
-                  "scaduta": lambda g: f"⚠️ Scaduta da {g} giorni: non risulta pagata"}[stato_p[0]](stato_p[1])
-        chip_p = _ca_chip(quando, {"pagata": "ca-ok", "da_pagare": "ca-presto", "scaduta": "ca-scaduta"}[stato_p[0]])
+    stato_d = ca_stato_documento(d, docs, st.session_state.get("_ca_spese_vista"), oggi()) if (docs is not None or str(d.get("tipo") or "").startswith("Ricevuta")) else None
+    if stato_d:                                                         # fascia grande e colorata: PAGATO (verde) · DA PAGARE (arancio) · SCADUTO (rosso)
+        tipo_s, val_s, txt_s = stato_d
+        testo_s = {"pagata": lambda v: "✅ PAGATO" + (f" il {_ca_data_it(v)}" if v else ""),
+                   "da_pagare": lambda g: "⏳ DA PAGARE" + ("" if g is None else " OGGI" if g == 0 else f" entro {g} giorni"),
+                   "scaduta": lambda g: f"⚠️ SCADUTO da {g} giorni · NON PAGATO"}[tipo_s](val_s)
+        chip_p = (f"<div class='ca-stato ca-stato-{tipo_s}'>{testo_s}"
+                  + (f"<span class='ca-stato-sub'>{_ca_testo(txt_s)}</span>" if txt_s else "") + "</div>")
     righe = []
     if d.get("tipo") == "Busta paga":
         if d.get("netto"):
@@ -2442,8 +2490,8 @@ def _ca_riga_documento(d, beni_nomi, pre="", docs=None):
         righe.append("scadenza " + _ca_data_it(d["scadenza_doc"]))
     app = " · ".join(x for x in (_ca_testo(d.get("marca")), _ca_testo(d.get("modello")), ("S/N " + _ca_testo(d.get("seriale"))) if d.get("seriale") else "") if x)
     cod = " · ".join(x for x in (("cliente " + _ca_testo(d.get("codice_cliente"))) if d.get("codice_cliente") else "", ("fornitura " + _ca_testo(d.get("codice_fornitura"))) if d.get("codice_fornitura") else "") if x)
-    st.markdown(f"<div class='ca-card'><b>📄 {_ca_testo(d.get('titolo'))}</b><br>"
-                + _ca_chip(_ca_testo(d.get("tipo") or "Documento")) + chip_p + (_ca_chip("💳 " + _ca_testo(d["modo_pagamento"])) if d.get("modo_pagamento") and docs is not None else "")
+    st.markdown(f"<div class='ca-card'>{chip_p}<b>📄 {_ca_testo(d.get('titolo'))}</b><br>"
+                + _ca_chip(_ca_testo(d.get("tipo") or "Documento")) + (_ca_chip("💳 " + _ca_testo(d["modo_pagamento"])) if d.get("modo_pagamento") and docs is not None else "")
                 + (_ca_chip("🏠 " + _ca_testo(beni_nomi.get(d.get("bene_id"), "")), "ca-ok") if beni_nomi.get(d.get("bene_id")) else "")
                 + ("<br><span style='font-size:.9rem'>" + " · ".join(righe) + "</span>" if righe else "")
                 + _ca_evidenze_html(d)
@@ -3942,6 +3990,14 @@ def _ca_tab_manuali(c):
             lista.sort(key=_ca_ordine, reverse=True)
             ultimo = _ca_data_it(lista[0].get("data_doc")) if lista[0].get("data_doc") else ""
             etichetta = f"🏢 {ente} · {len(lista)} document{'o' if len(lista) == 1 else 'i'}" + (f" · ultimo {ultimo}" if ultimo else "")
+            stati_g = [ca_stato_documento(x, docs, st.session_state.get("_ca_spese_vista"), oggi()) for x in lista]
+            n_sc = sum(1 for x in stati_g if x and x[0] == "scaduta")
+            n_dp = sum(1 for x in stati_g if x and x[0] == "da_pagare")
+            n_ok = sum(1 for x in stati_g if x and x[0] == "pagata")
+            if n_sc or n_dp:
+                etichetta += (f" · ⚠️ {n_sc} scadut{'o' if n_sc == 1 else 'i'}" if n_sc else "") + (f" · ⏳ {n_dp} da pagare" if n_dp else "")
+            elif n_ok:
+                etichetta += " · ✅ tutto pagato"
             apri_doc = st.session_state.get("ca_doc_apri") or st.session_state.get("ca_doc_tenere")
             dentro = bool(apri_doc) and any(x.get("id") == apri_doc for x in lista)
             with st.expander(etichetta, expanded=bool(q) or len(enti) == 1 or bool(farg) or dentro, _aperta=dentro):
