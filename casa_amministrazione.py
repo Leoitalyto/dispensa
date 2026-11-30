@@ -954,7 +954,13 @@ def _amm_schermata_spese(c):
                 and (not cerca.strip() or cerca.strip().lower() in (s.get("descrizione", "") + " " + s.get("categoria", "")).lower())]
     ordine = {"scaduta": 0, "in_scadenza": 1, "da_pagare": 2, "pagata": 3}
     nomi = {b.get("id"): b.get("nome", "") for b in _amm_lista(c, "beni")}
-    for s in sorted(visibili, key=lambda x: (ordine[amm_stato_spesa(x, oggi_)], (amm_rate_ordinate(x)[0]["scadenza"] if x.get("rate") else ""))):
+    def _prima_data(x):
+        return (amm_rate_ordinate(x)[0]["scadenza"] if x.get("rate") else "")
+    _ord = sorted(visibili, key=lambda x: (ordine[amm_stato_spesa(x, oggi_)], _prima_data(x)))
+    # le già pagate: PRIMA le più recenti (così il bonifico appena fatto si vede subito in cima al gruppo)
+    _da = [x for x in _ord if amm_stato_spesa(x, oggi_) != "pagata"]
+    _pg = sorted([x for x in _ord if amm_stato_spesa(x, oggi_) == "pagata"], key=_prima_data, reverse=True)
+    for s in _da + _pg:
         _amm_scheda_spesa(c, s, nomi)
     if spese and not visibili:
         st.info("Nessuna spesa con questi filtri.")
