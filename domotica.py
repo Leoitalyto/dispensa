@@ -625,7 +625,62 @@ def _dm_sm_periodo(at):
         return ("", "")
 
 
-def dm_boost_barra_html(s_):
+def _dm_boost_dal_registro(nome):
+    """Il termostato non dice sempre quando finisce il boost: se l'ho avviato da VitaMemo lo so io (registro: «PiccolaLeo: boost 90 min» + ora).
+    Vale solo se dopo non c'è un altro comando su quell'apparecchio (ferma il boost, automatico, spento…) e il tempo non è già passato."""
+    import datetime as _dt
+    import re as _re
+    try:
+        reg = list(_dm_leggi().get("registro") or [])
+        pref = (nome or "#") + ":"
+        mie = [r for r in reg if str(r.get("testo", "")).startswith(pref)]
+        if not mie:
+            return ("", "")
+        ult = mie[-1]
+        m = _re.search(r"boost (\d+) min", str(ult.get("testo", "")))
+        if not m:
+            return ("", "")
+        ini = _dt.datetime.fromisoformat(str(ult["il"])[:19])
+        fin = ini + _dt.timedelta(minutes=int(m.group(1)))
+        if adesso() > fin + _dt.timedelta(minutes=5):
+            return ("", "")
+        return (ini.strftime("%Y-%m-%dT%H:%M"), fin.strftime("%Y-%m-%dT%H:%M"))
+    except Exception:
+        return ("", "")
+
+
+def _dm_mmss(sec):
+    sec = int(max(0, sec))
+    return f"{sec // 3600}:{sec % 3600 // 60:02d}:{sec % 60:02d}" if sec >= 3600 else f"{sec // 60}:{sec % 60:02d}"
+
+
+# il timer scorre da solo, ogni secondo, nella pagina (senza ricaricare): lo script cerca gli elementi .dm-bst e li aggiorna
+_DM_TIMER_JS = r"""(function(){var w=window;if(w.__dmTimer)return;
+function mmss(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+ return h>0?h+':'+(m<10?'0':'')+m+':'+(x<10?'0':'')+x:m+':'+(x<10?'0':'')+x;}
+w.__dmTimer=setInterval(function(){var l=document.querySelectorAll('.dm-bst[data-resta]');
+ for(var i=0;i<l.length;i++){var e=l[i];if(!e.__fine){e.__fine=Date.now()+parseFloat(e.getAttribute('data-resta'))*1000;}
+  var tot=parseFloat(e.getAttribute('data-tot'))||1,r=Math.max(0,(e.__fine-Date.now())/1000),f=Math.min(1,Math.max(0,1-r/tot));
+  var col=r<=600?'#e53935':(f>.5?'#fb8c00':'#2e9e4f');
+  var t=e.querySelector('.dm-timer'),b=e.querySelector('.dm-bst-pista i'),k=e.querySelector('.dm-bst-pista b');
+  if(t){t.textContent=r>0?mmss(r):'Boost finito';t.style.color=col;}
+  if(b){b.style.width=(f*100)+'%';b.style.background=col;}
+  if(k){k.style.left=(f*100)+'%';k.style.borderColor=col;}}},1000);})();"""
+
+
+def dm_timer_attiva():
+    """Mette nella pagina lo script del timer (una volta per sessione)."""
+    if st.session_state.get("_dm_timer_js"):
+        return
+    st.session_state["_dm_timer_js"] = True
+    try:
+        if "_inietta" in globals():
+            _inietta(_DM_TIMER_JS)
+    except Exception:
+        pass
+
+
+def dm_boost_barra_html(s_, nome=None):
     """La barra del boost: da quando è partito a quando finisce, con il cursore sul momento di adesso e «restano N min»."""
     try:
         import datetime as _dt
@@ -633,7 +688,10 @@ def dm_boost_barra_html(s_):
             return ""
         a, b = (s_.get("periodo") or ("", ""))
         if not a or not b:
-            return ""
+            a, b = _dm_boost_dal_registro(nome)
+        if not a or not b:
+            return ("<div class='dm-bst'><div class='dm-bst-t'>🚀 Boost attivo: il termostato non dice quando finisce "
+                    "(l'avrai avviato dall'app BTicino). Avvialo da qui e vedrai la barra.</div></div>")
         ini, fin = _dt.datetime.strptime(a, "%Y-%m-%dT%H:%M"), _dt.datetime.strptime(b, "%Y-%m-%dT%H:%M")
         tot = (fin - ini).total_seconds()
         if tot <= 0:
@@ -641,10 +699,9 @@ def dm_boost_barra_html(s_):
         now = adesso()
         resta = max(0.0, (fin - now).total_seconds())
         fatto = min(1.0, max(0.0, (now - ini).total_seconds() / tot))
-        r_min = int((resta + 59) // 60)
-        t_min = int(round(tot / 60))
-        col = "#e53935" if r_min <= 10 else "#fb8c00" if fatto > .5 else "#2e9e4f"
-        return (f"<div class='dm-bst'><div class='dm-bst-t'>🚀 Boost: restano <b>{r_min} min</b> su {t_min}</div>"
+        col = "#e53935" if resta <= 600 else "#fb8c00" if fatto > .5 else "#2e9e4f"
+        return (f"<div class='dm-bst' data-resta='{resta:.0f}' data-tot='{tot:.0f}'><div class='dm-bst-t'>🚀 Boost acceso · mancano</div>"
+                f"<div class='dm-timer' style='color:{col}'>{_dm_mmss(resta)}</div>"
                 f"<div class='dm-bst-pista'><i style='width:{fatto * 100:.1f}%;background:{col}'></i><b style='left:{fatto * 100:.1f}%;border-color:{col}'></b></div>"
                 f"<div class='dm-bst-e'><span>partito alle {ini.strftime('%H:%M')}</span><span>finisce alle {fin.strftime('%H:%M')}</span></div></div>")
     except Exception:
@@ -761,6 +818,7 @@ _DM_CSS = """<style>
 a.dm-app{display:block;text-align:center;padding:10px;border-radius:14px;background:#1d5fa0;color:#fff !important;font-weight:800;text-decoration:none;margin:4px 0}
 .dm-big{font-size:2.6rem;font-weight:900;line-height:1}
 .dm-bst{margin:8px 0 2px}.dm-bst-t{font-size:.92rem;color:#10243a}.dm-bst-t b{font-size:1.05rem}
+.dm-timer{font-size:2.6rem;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:1px;text-align:center;margin:2px 0 4px}
 .dm-bst-pista{position:relative;height:12px;border-radius:8px;background:#cfd8e3;margin:9px 8px 6px;box-shadow:inset 0 1px 3px rgba(0,0,0,.25)}
 .dm-bst-pista i{position:absolute;left:0;top:0;height:100%;border-radius:8px}
 .dm-bst-pista b{position:absolute;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#fff;border:4px solid #fb8c00;box-shadow:0 1px 4px rgba(0,0,0,.4)}
@@ -881,8 +939,9 @@ def _dm_controlli_smarther(x, k):
                 f"<div class='m'>💧 Umidità {f'{u:.0f}%' if u is not None else '—'} · 🎯 voluta {(f'{v:.1f}°' if v is not None else '—').replace('.', ',')}"
                 f" · modo: <b>{ {'automatic': 'automatico', 'manual': 'manuale', 'boost': 'boost', 'off': 'spento', 'protection': 'antigelo'}.get(s.get('modo'), s.get('modo') or '?') }</b>"
                 f"{' · 🔥 caldaia accesa' if s.get('acceso') else ''}</div></div>", unsafe_allow_html=True)
-    if s.get("modo") == "boost" and dm_boost_barra_html(s):
-        st.markdown(f"<div class='dm-card'>{dm_boost_barra_html(s)}</div>", unsafe_allow_html=True)
+    dm_timer_attiva()
+    if s.get("modo") == "boost" and dm_boost_barra_html(s, x.get("nome")):
+        st.markdown(f"<div class='dm-card'>{dm_boost_barra_html(s, x.get('nome'))}</div>", unsafe_allow_html=True)
     if s.get("fino") and s.get("modo") in ("manual", "boost"):
         st.caption(f"⏱️ {'Boost' if s.get('modo') == 'boost' else 'Manuale'} fino alle {s['fino']}, poi torna al programma automatico.")
     if not dm_puo_comandare():
@@ -1303,13 +1362,14 @@ def _dm_rapido_smarther(x, k):
     except Exception as e:
         st.caption("❌ " + str(e)[:160])
         return
+    dm_timer_attiva()
     t, v = s_.get("temperatura"), s_.get("voluta")
     modi = {"automatic": "🅰️ automatico", "manual": "✋ manuale", "boost": "🚀 boost", "off": "⏻ spento", "protection": "❄️ antigelo"}
     st.markdown(f"<div class='dm-rc'><span class='big'>{(f'{t:.1f}°' if t is not None else '—').replace('.', ',')}</span> "
                 f"<span class='s'>in casa · 🎯 voluta {(f'{v:.1f}°' if v is not None else '—').replace('.', ',')}"
                 f" · {modi.get(s_.get('modo'), s_.get('modo') or '')}{(' fino alle ' + s_['fino']) if s_.get('fino') and s_.get('modo') in ('manual', 'boost') else ''}"
                 f"{' · 🔥 acceso' if s_.get('acceso') else ''}"
-                f"{(' · 💧 ' + format(s_['umidita'], '.0f') + '%') if s_.get('umidita') is not None else ''}</span>{dm_boost_barra_html(s_)}</div>", unsafe_allow_html=True)
+                f"{(' · 💧 ' + format(s_['umidita'], '.0f') + '%') if s_.get('umidita') is not None else ''}</span>{dm_boost_barra_html(s_, x.get('nome'))}</div>", unsafe_allow_html=True)
     if not dm_puo_comandare():
         return
     c1, c2, c3 = st.columns(3, gap="small")
