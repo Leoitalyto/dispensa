@@ -123,18 +123,81 @@ def dm_aggiungi_dispositivo(dm, x):
     return r, True
 
 
+# --- DOMOTICA CONDIVISA (2/12/2026) -------------------------------------------------------------------------------
+# Un familiare può condividere la sua domotica («solo vedere» o «vedere e comandare»): chi la riceve la trova nel selettore in cima alla scheda
+# Domotica e usa le chiavi/i collegamenti di CHI L'HA CONDIVISA. Il contesto è in st.session_state["_dm_ctx"] = {uid, nome, livello, ids, ammessi}
+# (None = la mia). Chi guarda la domotica di un altro non modifica mai i suoi dati (apparecchi, stanze, scenari, orari): l'unica cosa che
+# scrive è una riga nel registro («Mario: Luce cucina → sì»). Ogni comando è controllato di nuovo a ogni invio (dc_ctx_fresco).
+def dm_ctx():
+    c = st.session_state.get("_dm_ctx") if hasattr(st, "session_state") else None
+    return c if isinstance(c, dict) and c.get("uid") else None
+
+
+def dm_e_mia():
+    return dm_ctx() is None
+
+
+def dm_puo_comandare():
+    c = dm_ctx()
+    return c is None or c.get("livello") == "collaboratore"
+
+
+def _dm_percorso():
+    c = dm_ctx()
+    return f"dispense/{c['uid']}.json" if c else percorso_mio()
+
+
+def _dm_uid_dati():
+    c = dm_ctx()
+    return c["uid"] if c else ((st.session_state.get("sess") or {}).get("uid") or "admin")
+
+
+def _dm_guardia(ext_id):
+    """Chiamata prima di OGNI comando vero: nella domotica di un altro serve il permesso di comandare e l'apparecchio deve essere tra quelli condivisi."""
+    c = dm_ctx()
+    if not c:
+        return
+    fresco = dc_ctx_fresco(c["uid"]) if "dc_ctx_fresco" in globals() else None
+    if not fresco:
+        raise DmErrore("la condivisione non c'è più: chi l'aveva condivisa l'ha tolta")
+    if fresco.get("livello") != "collaboratore":
+        raise DmErrore("questa domotica è condivisa solo in visione: puoi guardare ma non comandare")
+    if ext_id not in set(fresco.get("ammessi") or []):
+        raise DmErrore("questo apparecchio non è tra quelli condivisi con te")
+
+
 def _dm_leggi():
     try:
-        d = carica_dati(crea_archivio(), percorso_mio())
+        d = carica_dati(crea_archivio(), _dm_percorso())
     except Exception:
         d = {}
     d = dict(d or {})
     d["casa"] = dict(d.get("casa") or {})
     d["casa"]["domotica"] = dict(d["casa"].get("domotica") or dm_vuoto())
-    return dm_migra(d)
+    dm = dm_migra(d)
+    c = dm_ctx()
+    if c:                                                                   # nella domotica di un altro: solo gli apparecchi (e gli scenari) condivisi
+        ids = set(c.get("ids") or [])
+        dm = dict(dm)
+        dm["dispositivi"] = [x for x in dm.get("dispositivi") or [] if x.get("id") in ids]
+        dm["scenari"] = [sc for sc in dm.get("scenari") or [] if sc.get("azioni") and all(a.get("disp") in ids for a in sc["azioni"])]
+    return dm
 
 
 def _dm_salva(fn, msg):
+    c = dm_ctx()
+    if c:                                                                   # domotica di un altro: si scrive SOLO il registro (chi ha comandato cosa)
+        if not dm_puo_comandare():
+            return
+        import copy as _copy
+
+        def _solo_registro(d):
+            dm = dm_migra(d)
+            tmp = _copy.deepcopy(dm)
+            fn(tmp)
+            dm["registro"] = tmp.get("registro", dm.get("registro", []))
+        salva_file(_dm_percorso(), _solo_registro, "Domotica: " + msg + " (comando di un familiare)")
+        return
     salva_file(percorso_mio(), lambda d: fn(dm_migra(d)), "Domotica: " + msg)
 
 
@@ -160,7 +223,11 @@ def dm_tuya_conf():
     # Le chiavi [tuya] dei Secrets sono quelle del progetto Tuya dell'AMMINISTRATORE (collegato al SUO account Smart Life):
     # gli altri utenti non devono vedere né comandare i suoi apparecchi (24/11/2026). Ognuno aggiunge i propri.
     try:
-        if not (st.session_state.get("sess") or {}).get("admin"):
+        c = dm_ctx()
+        if c:
+            if c.get("uid") != "admin":                                     # le chiavi Tuya sono solo quelle dell'amministratore
+                return None
+        elif not (st.session_state.get("sess") or {}).get("admin"):
             return None
     except Exception:
         return None
@@ -295,6 +362,7 @@ def dm_tuya_stato(dev_id):
 
 
 def dm_tuya_comando(dev_id, codice, valore):
+    _dm_guardia(dev_id)
     f = dm_finto()
     if f is not None:
         f.setdefault("comandi", []).append([dev_id, codice, valore])
@@ -315,7 +383,7 @@ def _dm_sm_chiave(conf):
 
 
 def _dm_sm_file(uid=None):
-    uid = uid or (st.session_state.get("sess") or {}).get("uid") or "admin"
+    uid = uid or _dm_uid_dati()
     return f"domotica/{uid}_smarther.json"
 
 
@@ -397,7 +465,7 @@ def dm_sm_ritorno():
         st.error("❌ Non sono riuscito a collegare il termostato: " + esito.get("msg", ""))
     if st.button("Torna a VitaMemo", type="primary", key="dm_sm_torna"):
         k = (st.session_state.pop("_dm_sm_esito", None) or {}).get("k")
-        st.session_state.pop("_dm_sm_tok", None)
+        st.session_state.pop("_dm_sm_tok_" + _dm_uid_dati(), None)
         st.query_params.clear()
         if k:
             st.query_params["k"] = k                                    # si rientra senza riscrivere la password (accesso ricordato)
@@ -406,7 +474,7 @@ def dm_sm_ritorno():
 
 
 def _dm_sm_access(conf):
-    cache = st.session_state.setdefault("_dm_sm_tok", {})
+    cache = st.session_state.setdefault("_dm_sm_tok_" + _dm_uid_dati(), {})
     if cache.get("access_token") and cache.get("scade", 0) > _dm_time.time() + 60:
         return cache["access_token"]
     vecchio = _dm_sm_leggi_tok(conf)
@@ -466,7 +534,7 @@ def dm_sm_diagnosi():
     if not vecchio.get("refresh_token"):
         return out + [("❌", "Accesso BTicino", "non ancora fatto: tocca «Collega il termostato»")]
     out.append(("✅", "Accesso BTicino salvato", "c'è"))
-    st.session_state.pop("_dm_sm_tok", None)
+    st.session_state.pop("_dm_sm_tok_" + _dm_uid_dati(), None)
     try:
         acc = _dm_sm_access(conf)
         info = _dm_jwt_info(acc)
@@ -583,6 +651,7 @@ def dm_sm_programmi(ext_id):
 def dm_sm_imposta(ext_id, modo, voluta=None, minuti=None, programma=None, funzione=None, fino=None):
     """modo: automatic (programma), manual (temperatura, per sempre o per N minuti), boost (30/60/90 min), off, protection (antigelo).
     Il corpo è lo stesso dell'integrazione per Home Assistant (bticino_x8000): funzione attuale, setPoint in «°C», programma attuale."""
+    _dm_guardia(ext_id)
     f = dm_finto()
     if f is not None:
         f.setdefault("comandi", []).append([ext_id, modo, voluta, minuti, fino.strftime("%Y-%m-%dT%H:%M") if fino else None])
@@ -699,6 +768,13 @@ def _dm_controlli_tuya(x, k):
         if not ok:
             st.caption("Per sicurezza i comandi di serrature e allarmi si sbloccano solo con la conferma qui sopra.")
             return
+    if not dm_puo_comandare():
+        st.info("👁️ Questo apparecchio ti è stato condiviso **in sola visione**: puoi vedere come sta, ma non comandarlo.")
+        for fn in funz:
+            cod = fn["code"]
+            if cod in stato:
+                st.markdown(f"**{DM_CODICI_IT.get(cod, fn.get('name') or cod)}**: {_dm_h.escape(_dm_valore_leggibile(fn, stato[cod]))}")
+        return
     for fn in funz:
         cod, tipo, val = fn["code"], fn["type"], fn.get("values") or {}
         nome = DM_CODICI_IT.get(cod, fn.get("name") or cod)
@@ -764,8 +840,13 @@ def _dm_controlli_smarther(x, k):
                 f"{' · 🔥 caldaia accesa' if s.get('acceso') else ''}</div></div>", unsafe_allow_html=True)
     if s.get("fino") and s.get("modo") in ("manual", "boost"):
         st.caption(f"⏱️ {'Boost' if s.get('modo') == 'boost' else 'Manuale'} fino alle {s['fino']}, poi torna al programma automatico.")
-    modo = st.radio("Cosa vuoi fare?", ["🎯 Temperatura a mano", "🚀 Boost", "📅 Orari della settimana", "🅰️ Programma automatico", "❄️ Antigelo", "⏻ Spegni"],
-                    horizontal=True, key=k + "_modo")
+    if not dm_puo_comandare():
+        st.info("👁️ Il termostato ti è stato condiviso **in sola visione**: puoi vedere la temperatura, ma non cambiarla.")
+        return
+    _azioni = ["🎯 Temperatura a mano", "🚀 Boost", "📅 Orari della settimana", "🅰️ Programma automatico", "❄️ Antigelo", "⏻ Spegni"]
+    if not dm_e_mia():
+        _azioni = [a for a in _azioni if not a.startswith("📅")]                      # gli orari li cambia solo il proprietario
+    modo = st.radio("Cosa vuoi fare?", _azioni, horizontal=True, key=k + "_modo")
     if modo.startswith("📅"):
         dm_orari_ui(x, k)
     elif modo.startswith("🎯"):
@@ -859,7 +940,11 @@ def dm_scheda(did, casa_id=""):
         return
     st.markdown(f"### {_dm_icona(x)} {_dm_h.escape(x.get('nome') or '')}")
     st.caption(" · ".join(p for p in (dm_nome_stanza(dm, x.get("stanza_id"), casa_id), DM_CATEGORIE.get(x.get("categoria"), ""), x.get("marca"), x.get("modello")) if p))
-    t1, t2, t3 = st.tabs(["🎮 Controlli", "📋 Scheda", "🕑 Storico"])
+    if dm_e_mia():
+        t1, t2, t3 = st.tabs(["🎮 Controlli", "📋 Scheda", "🕑 Storico"])
+    else:
+        t1, t3 = st.tabs(["🎮 Controlli", "🕑 Storico"])
+        t2 = None
     with t1:
         if x.get("piattaforma") == "tuya":
             _dm_controlli_tuya(x, "dmc_" + did)
@@ -869,40 +954,41 @@ def dm_scheda(did, casa_id=""):
             st.info("Questo apparecchio non è collegato a un cloud che VitaMemo può comandare: il comando si dà nella sua app.")
         if x.get("app"):
             dm_pulsante_app(x["app"], "dma_" + did)
-    with t2:
-        stanze = dm_stanze(dm, casa_id)
-        ids = [s["id"] for s in stanze]
-        nome = st.text_input("Nome", value=x.get("nome", ""), key="dmf_n_" + did)
-        stanza = st.selectbox("Stanza", ids, index=ids.index(x["stanza_id"]) if x.get("stanza_id") in ids else 0,
-                              format_func=lambda i: dm_nome_stanza(dm, i, casa_id), key="dmf_s_" + did)
-        cats = list(DM_CATEGORIE)
-        cat = st.selectbox("Tipo", cats, index=cats.index(x.get("categoria")) if x.get("categoria") in cats else len(cats) - 1, format_func=DM_CATEGORIE.get, key="dmf_c_" + did)
-        c1, c2 = st.columns(2, gap="small")
-        marca = c1.text_input("Marca", value=x.get("marca", ""), key="dmf_m_" + did)
-        modello = c2.text_input("Modello", value=x.get("modello", ""), key="dmf_mo_" + did)
-        apps = list(DM_APP)
-        app = st.selectbox("App con cui si comanda", [""] + apps, index=([""] + apps).index(x.get("app")) if x.get("app") in apps else 0,
-                           format_func=lambda a: "— nessuna —" if not a else DM_APP[a][0], key="dmf_a_" + did)
-        inst = st.date_input("Data di installazione", value=_dm_data(x.get("installato_il")), format="DD/MM/YYYY", key="dmf_i_" + did)
-        note = st.text_area("Note (descrizione, dove si trova il manuale…)", value=x.get("note", ""), key="dmf_no_" + did)
-        st.caption(f"Collegamento: {({'tuya': '☁️ Tuya / Smart Life', 'smarther': '☁️ BTicino Smarther'}).get(x.get('piattaforma'), '📱 solo app')}"
-                   + (f" · id {x['ext_id']}" if x.get("ext_id") else "") + f" · inserito il {str(x.get('creato_il', ''))[:10]}")
-        if st.button("💾 Salva", key="dmf_ok_" + did, type="primary", width="stretch"):
-            def _m(dm_):
-                y = next((z for z in dm_["dispositivi"] if z["id"] == did), None)
-                if y:
-                    y.update(nome=nome.strip() or y.get("nome"), stanza_id=stanza, categoria=cat, marca=marca.strip(), modello=modello.strip(), app=app,
-                             installato_il=inst.isoformat() if inst else "", note=note.strip(), casa_id=casa_id)
-                    dm_registra(dm_, f"{y['nome']}: scheda modificata")
-            _dm_salva(_m, "apparecchio modificato")
-            st.rerun()
-        if st.checkbox("🗑️ Voglio eliminare questo apparecchio da VitaMemo (nell'app del produttore resta)", key="dmf_d_" + did):
-            if st.button("Elimina", key="dmf_del_" + did, width="stretch"):
-                def _e(dm_):
-                    dm_["dispositivi"] = [z for z in dm_["dispositivi"] if z["id"] != did]
-                    dm_registra(dm_, f"{x.get('nome')}: eliminato")
-                _dm_salva(_e, "apparecchio eliminato")
+    if t2 is not None:
+        with t2:
+            stanze = dm_stanze(dm, casa_id)
+            ids = [s["id"] for s in stanze]
+            nome = st.text_input("Nome", value=x.get("nome", ""), key="dmf_n_" + did)
+            stanza = st.selectbox("Stanza", ids, index=ids.index(x["stanza_id"]) if x.get("stanza_id") in ids else 0,
+                                  format_func=lambda i: dm_nome_stanza(dm, i, casa_id), key="dmf_s_" + did)
+            cats = list(DM_CATEGORIE)
+            cat = st.selectbox("Tipo", cats, index=cats.index(x.get("categoria")) if x.get("categoria") in cats else len(cats) - 1, format_func=DM_CATEGORIE.get, key="dmf_c_" + did)
+            c1, c2 = st.columns(2, gap="small")
+            marca = c1.text_input("Marca", value=x.get("marca", ""), key="dmf_m_" + did)
+            modello = c2.text_input("Modello", value=x.get("modello", ""), key="dmf_mo_" + did)
+            apps = list(DM_APP)
+            app = st.selectbox("App con cui si comanda", [""] + apps, index=([""] + apps).index(x.get("app")) if x.get("app") in apps else 0,
+                               format_func=lambda a: "— nessuna —" if not a else DM_APP[a][0], key="dmf_a_" + did)
+            inst = st.date_input("Data di installazione", value=_dm_data(x.get("installato_il")), format="DD/MM/YYYY", key="dmf_i_" + did)
+            note = st.text_area("Note (descrizione, dove si trova il manuale…)", value=x.get("note", ""), key="dmf_no_" + did)
+            st.caption(f"Collegamento: {({'tuya': '☁️ Tuya / Smart Life', 'smarther': '☁️ BTicino Smarther'}).get(x.get('piattaforma'), '📱 solo app')}"
+                       + (f" · id {x['ext_id']}" if x.get("ext_id") else "") + f" · inserito il {str(x.get('creato_il', ''))[:10]}")
+            if st.button("💾 Salva", key="dmf_ok_" + did, type="primary", width="stretch"):
+                def _m(dm_):
+                    y = next((z for z in dm_["dispositivi"] if z["id"] == did), None)
+                    if y:
+                        y.update(nome=nome.strip() or y.get("nome"), stanza_id=stanza, categoria=cat, marca=marca.strip(), modello=modello.strip(), app=app,
+                                 installato_il=inst.isoformat() if inst else "", note=note.strip(), casa_id=casa_id)
+                        dm_registra(dm_, f"{y['nome']}: scheda modificata")
+                _dm_salva(_m, "apparecchio modificato")
                 st.rerun()
+            if st.checkbox("🗑️ Voglio eliminare questo apparecchio da VitaMemo (nell'app del produttore resta)", key="dmf_d_" + did):
+                if st.button("Elimina", key="dmf_del_" + did, width="stretch"):
+                    def _e(dm_):
+                        dm_["dispositivi"] = [z for z in dm_["dispositivi"] if z["id"] != did]
+                        dm_registra(dm_, f"{x.get('nome')}: eliminato")
+                    _dm_salva(_e, "apparecchio eliminato")
+                    st.rerun()
     with t3:
         righe = [r for r in reversed(dm.get("registro") or []) if str(r.get("testo", "")).startswith((x.get("nome") or "#") + ":")][:30]
         if not righe:
@@ -1035,6 +1121,18 @@ def _dm_collegamenti():
         st.markdown("**🔊 Google Home, Alexa e le altre app**: si aprono con il pulsante «▶ Apri» (non danno comandi alle app esterne).")
 
 
+def _dm_editor(dm, casa_id):
+    """Cerca apparecchi, aggiungi a mano, stanze, collegamenti, condivisione: solo sulla PROPRIA domotica (mai su quella di un altro)."""
+    if not dm_e_mia():
+        return
+    _dm_pannello_nuovi(dm, casa_id)
+    _dm_aggiungi_a_mano(dm, casa_id)
+    _dm_stanze_ui(dm, casa_id)
+    _dm_collegamenti()
+    if "dc_condividi_ui" in globals():
+        dc_condividi_ui(dm)
+
+
 def dm_tab(c=None, casa_id=None):
     """La scheda 🎛️ Domotica dentro Casa."""
     st.markdown(_DM_CSS, unsafe_allow_html=True)
@@ -1051,10 +1149,7 @@ def dm_tab(c=None, casa_id=None):
     vista = st.radio("Vedi", ["🎛️ Telecomando", "🗺️ Elenco per stanza", "🗂️ Per tipo", "🎬 Scenari"], horizontal=True, key="dm_vista", label_visibility="collapsed")
     if vista.startswith("🎛️"):
         _dm_telecomando(dm, casa_id, disp)
-        _dm_pannello_nuovi(dm, casa_id)
-        _dm_aggiungi_a_mano(dm, casa_id)
-        _dm_stanze_ui(dm, casa_id)
-        _dm_collegamenti()
+        _dm_editor(dm, casa_id)
         return
     cerca = st.text_input("🔎 Cerca", key="dm_cerca_t", placeholder="nome, marca, stanza…")
     if cerca:
@@ -1086,11 +1181,8 @@ def dm_tab(c=None, casa_id=None):
                     with c2:
                         dm_pulsante_app(x["app"], "dml_" + x["id"])
         if vuoti:
-            st.info("Ancora nessun apparecchio in questa casa. Cercali nei cloud collegati o aggiungili a mano qui sotto.")
-    _dm_pannello_nuovi(dm, casa_id)
-    _dm_aggiungi_a_mano(dm, casa_id)
-    _dm_stanze_ui(dm, casa_id)
-    _dm_collegamenti()
+            st.info("Ancora nessun apparecchio in questa casa. Cercali nei cloud collegati o aggiungili a mano qui sotto." if dm_e_mia() else "Nessun apparecchio condiviso in questa casa.")
+    _dm_editor(dm, casa_id)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1138,6 +1230,8 @@ def _dm_rapido_tuya(x, k):
         righe.append(DM_ENUM_IT.get(str(stato["mode"]), str(stato["mode"])))
     if righe:
         st.caption(" · ".join(righe))
+    if not dm_puo_comandare():
+        return                                                                  # sola visione: lo stato è già scritto qui sopra
     if x.get("categoria") in DM_SENSIBILI:
         st.caption("🔐 Dispositivo di sicurezza: comandalo da «🎮 Tutti i comandi» (chiede conferma).")
         return
@@ -1171,6 +1265,8 @@ def _dm_rapido_smarther(x, k):
                 f" · {modi.get(s_.get('modo'), s_.get('modo') or '')}{(' fino alle ' + s_['fino']) if s_.get('fino') and s_.get('modo') in ('manual', 'boost') else ''}"
                 f"{' · 🔥 acceso' if s_.get('acceso') else ''}"
                 f"{(' · 💧 ' + format(s_['umidita'], '.0f') + '%') if s_.get('umidita') is not None else ''}</span></div>", unsafe_allow_html=True)
+    if not dm_puo_comandare():
+        return
     c1, c2, c3 = st.columns(3, gap="small")
     base = v if v is not None else 20.0
     for col, et, d in ((c1, "➖ 0,5°", -0.5), (c2, "➕ 0,5°", 0.5)):
@@ -1200,10 +1296,11 @@ def _dm_rapido_smarther(x, k):
             if _dm_esito(lambda: dm_sm_imposta(x["ext_id"], "off"), f"{x.get('nome')}: spento"):
                 _dm_log(f"{x.get('nome')}: spento")
                 st.rerun()
-    _or_riga_rapida(x)
-    if st.button("📅 Orari della settimana", key=k + "_orari", width="stretch"):
-        st.session_state[f"dms_{x['id']}_modo"] = "📅 Orari della settimana"
-        dm_scheda(x["id"], st.session_state.get("ca_casa_sel") or "")
+    if dm_e_mia():
+        _or_riga_rapida(x)
+        if st.button("📅 Orari della settimana", key=k + "_orari", width="stretch"):
+            st.session_state[f"dms_{x['id']}_modo"] = "📅 Orari della settimana"
+            dm_scheda(x["id"], st.session_state.get("ca_casa_sel") or "")
     st.caption("🕘 Temperatura fino a un orario e programmi: tocca «🎮 Tutti i comandi e la scheda».")
 
 
@@ -1249,7 +1346,7 @@ def _dm_telecomando(dm, casa_id, disp):
             if st.button("🎮 Tutti i comandi e la scheda", key="dm_full_" + x["id"], width="stretch"):
                 dm_scheda(x["id"], casa_id)
     altri = [x for x in disp if x.get("stanza_id") != aperta]
-    if altri and aperta != "__senza__":
+    if altri and aperta != "__senza__" and dm_e_mia():
         with st.expander(f"➕ Metti un apparecchio in {nome}"):
             scelto = st.selectbox("Quale apparecchio", [x["id"] for x in altri], index=None, placeholder="Scegli…",
                                   format_func=lambda i: next(f"{_dm_icona(x)} {x.get('nome')} ({dm_nome_stanza(dm, x.get('stanza_id'), casa_id)})" for x in altri if x["id"] == i),
@@ -1316,11 +1413,16 @@ def _dm_scenari(dm, casa_id, disp):
             st.markdown(f"**{_dm_h.escape(s['nome'])}** · {len(s.get('azioni') or [])} azioni" + ("" if s.get("attivo", True) else " · ⏸️ disattivato"))
             st.caption(" · ".join(a.get("testo") or a.get("code") for a in s.get("azioni") or [])[:300])
             c1, c2 = st.columns(2, gap="small")
+            if not dm_puo_comandare():
+                st.caption("👁️ Solo visione: gli scenari li può avviare chi ha il permesso di comandare.")
+                continue
             if c1.button("▶ Avvia", key="dmsc_go_" + s["id"], type="primary", width="stretch", disabled=not s.get("attivo", True)):
                 ris = dm_esegui_scenario(dm, s)
                 for testo, ok, err in ris:
                     (st.success if ok else st.error)(("✅ " if ok else "❌ ") + testo + ("" if ok else f" — {err}"))
                 _dm_log(f"Scenario {s['nome']}: {sum(1 for r in ris if r[1])}/{len(ris)} azioni riuscite")
+            if not dm_e_mia():
+                continue                                                        # attivare, disattivare o eliminare gli scenari: solo il proprietario
             if c2.button("⏸️ Disattiva" if s.get("attivo", True) else "▶️ Riattiva", key="dmsc_on_" + s["id"], width="stretch"):
                 def _t(dm_, sid=s["id"]):
                     y = next(z for z in dm_["scenari"] if z["id"] == sid)
@@ -1330,6 +1432,10 @@ def _dm_scenari(dm, casa_id, disp):
             if st.button("🗑️ Elimina lo scenario", key="dmsc_del_" + s["id"]):
                 _dm_salva(lambda dm_, sid=s["id"]: dm_.__setitem__("scenari", [z for z in dm_["scenari"] if z["id"] != sid]), "scenario eliminato")
                 st.rerun()
+    if not dm_e_mia():
+        if not scen:
+            st.info("Nessuno scenario condiviso.")
+        return
     with st.expander("➕ Crea uno scenario"):
         if not comandabili:
             st.info("Gli scenari usano gli apparecchi **comandabili da qui** (☁️): collega prima Tuya / Smart Life o il termostato BTicino.")
@@ -1403,6 +1509,8 @@ try:
                 "- **🔎 Cerca adesso** chiede ai cloud collegati gli apparecchi nuovi: scegli la stanza e confermi (niente doppioni).\n"
                 "- **🎬 Scenari**: «Esco di casa», «Buonanotte»… più comandi con un tocco.\n"
                 "- **🔗 Collegamenti**: lo stato dei collegamenti Tuya e BTicino. Le chiavi stanno solo nei Secrets di Streamlit.\n"
+                "- **👥 Condividi la mia domotica con i familiari** (in fondo alla scheda): per ogni persona scegli **nessuno**, **solo vedere** o **vedere e comandare**. "
+                "Serrature e allarmi restano esclusi, e puoi nascondere i singoli apparecchi. Chi la riceve la trova in cima alla scheda («Domotica di …»); i comandi partono dai tuoi collegamenti e nello Storico vedi chi ha fatto cosa.\n"
                 "Per sicurezza serrature e allarmi chiedono una conferma prima di ogni comando.",
                 "domotica casa apparecchi stanza comandi luce lampadina climatizzatore termostato tuya smart life bticino google home scenari"))
 except Exception:
