@@ -144,13 +144,29 @@ if "_dc_dm_tab_prima" not in globals():
     _dc_dm_tab_prima = dm_tab
 
 
+def _dc_miei_apparecchi():
+    """Quanti apparecchi ho nella MIA domotica (letti dal mio file, non dal contesto condiviso)."""
+    try:
+        d = carica_dati(crea_archivio(), percorso_mio()) or {}
+        return len((((d.get("casa") or {}).get("domotica")) or {}).get("dispositivi") or [])
+    except Exception:
+        return 0
+
+
+def _dc_apri(uid):
+    st.session_state["_dc_sel"] = uid
+    st.session_state["dc_sel_w"] = uid
+
+
 def dm_tab(c=None, casa_id=None):                                              # noqa: F811 — avvolge la scheda Domotica di domotica.py
     mie = dc_condivise_con_me()
     codici = [""] + [u for u, _n, _l in mie]
     etich = {"": "🧑 La mia domotica", **{u: f"👤 Domotica di {n}" for u, n, _l in mie}}
     scelta = ""
     if mie:
-        att = st.session_state.get("_dc_sel") or ""
+        att = st.session_state.get("_dc_sel")
+        if att is None:                                                          # prima volta: chi non ha apparecchi suoi apre subito quelli condivisi con lui
+            att = mie[0][0] if _dc_miei_apparecchi() == 0 else ""
         if att not in codici:
             att = ""
         if len(codici) <= 3:
@@ -164,6 +180,10 @@ def dm_tab(c=None, casa_id=None):                                              #
     st.session_state["_dc_sel"] = scelta
     if not scelta:
         st.session_state.pop("_dm_ctx", None)
+        if mie:                                                                  # sono sulla mia: dico chiaramente che c'è altro condiviso con me
+            for u_, n_, l_ in mie:
+                st.info(f"👤 **{n_}** ha condiviso con te la sua domotica ({DC_LIVELLI[l_].split(' ', 1)[1].lower()}). Tocca qui sotto per aprirla.")
+                st.button(f"➡️ Apri la domotica di {n_}", key=f"dc_apri_{u_}", type="primary", width="stretch", on_click=_dc_apri, args=(u_,))
         return _dc_dm_tab_prima(c, casa_id)
     ctx = dc_ctx_fresco(scelta)
     if not ctx or not ctx["ids"]:
