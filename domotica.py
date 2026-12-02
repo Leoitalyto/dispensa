@@ -610,7 +610,45 @@ def dm_sm_stato(ext_id):
         sp = None
     return {"temperatura": _mis(c.get("thermometer")), "umidita": _mis(c.get("hygrometer")), "voluta": sp, "modo": str(c.get("mode") or "").lower(),
             "funzione": str(c.get("function") or "heating").lower(), "programma": ((c.get("programs") or [{}])[0] or {}).get("number"),
-            "acceso": str(c.get("loadState") or "").upper() == "ACTIVE", "fino": _dm_sm_fine(c.get("activationTime"))}
+            "acceso": str(c.get("loadState") or "").upper() == "ACTIVE", "fino": _dm_sm_fine(c.get("activationTime")),
+            "periodo": _dm_sm_periodo(c.get("activationTime"))}
+
+
+def _dm_sm_periodo(at):
+    """«2026-11-23T10:00:00/2026-11-23T11:30:00» → («2026-11-23T10:00», «2026-11-23T11:30») per la barra del boost; («», «») se non c'è."""
+    try:
+        a, b = str(at or "").split("/")[:2]
+        import datetime as _dt
+        _dt.datetime.strptime(a[:16], "%Y-%m-%dT%H:%M"), _dt.datetime.strptime(b[:16], "%Y-%m-%dT%H:%M")
+        return (a[:16], b[:16])
+    except Exception:
+        return ("", "")
+
+
+def dm_boost_barra_html(s_):
+    """La barra del boost: da quando è partito a quando finisce, con il cursore sul momento di adesso e «restano N min»."""
+    try:
+        import datetime as _dt
+        if (s_ or {}).get("modo") != "boost":
+            return ""
+        a, b = (s_.get("periodo") or ("", ""))
+        if not a or not b:
+            return ""
+        ini, fin = _dt.datetime.strptime(a, "%Y-%m-%dT%H:%M"), _dt.datetime.strptime(b, "%Y-%m-%dT%H:%M")
+        tot = (fin - ini).total_seconds()
+        if tot <= 0:
+            return ""
+        now = adesso()
+        resta = max(0.0, (fin - now).total_seconds())
+        fatto = min(1.0, max(0.0, (now - ini).total_seconds() / tot))
+        r_min = int((resta + 59) // 60)
+        t_min = int(round(tot / 60))
+        col = "#e53935" if r_min <= 10 else "#fb8c00" if fatto > .5 else "#2e9e4f"
+        return (f"<div class='dm-bst'><div class='dm-bst-t'>🚀 Boost: restano <b>{r_min} min</b> su {t_min}</div>"
+                f"<div class='dm-bst-pista'><i style='width:{fatto * 100:.1f}%;background:{col}'></i><b style='left:{fatto * 100:.1f}%;border-color:{col}'></b></div>"
+                f"<div class='dm-bst-e'><span>partito alle {ini.strftime('%H:%M')}</span><span>finisce alle {fin.strftime('%H:%M')}</span></div></div>")
+    except Exception:
+        return ""
 
 
 def _dm_sm_fine(at):
@@ -722,6 +760,11 @@ _DM_CSS = """<style>
 .dm-stanza b{font-size:1.05rem}.dm-stanza .ic{font-size:1.3rem;letter-spacing:2px}
 a.dm-app{display:block;text-align:center;padding:10px;border-radius:14px;background:#1d5fa0;color:#fff !important;font-weight:800;text-decoration:none;margin:4px 0}
 .dm-big{font-size:2.6rem;font-weight:900;line-height:1}
+.dm-bst{margin:8px 0 2px}.dm-bst-t{font-size:.92rem;color:#10243a}.dm-bst-t b{font-size:1.05rem}
+.dm-bst-pista{position:relative;height:12px;border-radius:8px;background:#cfd8e3;margin:9px 8px 6px;box-shadow:inset 0 1px 3px rgba(0,0,0,.25)}
+.dm-bst-pista i{position:absolute;left:0;top:0;height:100%;border-radius:8px}
+.dm-bst-pista b{position:absolute;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#fff;border:4px solid #fb8c00;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.dm-bst-e{display:flex;justify-content:space-between;font-size:.78rem;color:#3c5269}
 </style>"""
 
 
@@ -838,6 +881,8 @@ def _dm_controlli_smarther(x, k):
                 f"<div class='m'>💧 Umidità {f'{u:.0f}%' if u is not None else '—'} · 🎯 voluta {(f'{v:.1f}°' if v is not None else '—').replace('.', ',')}"
                 f" · modo: <b>{ {'automatic': 'automatico', 'manual': 'manuale', 'boost': 'boost', 'off': 'spento', 'protection': 'antigelo'}.get(s.get('modo'), s.get('modo') or '?') }</b>"
                 f"{' · 🔥 caldaia accesa' if s.get('acceso') else ''}</div></div>", unsafe_allow_html=True)
+    if s.get("modo") == "boost" and dm_boost_barra_html(s):
+        st.markdown(f"<div class='dm-card'>{dm_boost_barra_html(s)}</div>", unsafe_allow_html=True)
     if s.get("fino") and s.get("modo") in ("manual", "boost"):
         st.caption(f"⏱️ {'Boost' if s.get('modo') == 'boost' else 'Manuale'} fino alle {s['fino']}, poi torna al programma automatico.")
     if not dm_puo_comandare():
@@ -1264,7 +1309,7 @@ def _dm_rapido_smarther(x, k):
                 f"<span class='s'>in casa · 🎯 voluta {(f'{v:.1f}°' if v is not None else '—').replace('.', ',')}"
                 f" · {modi.get(s_.get('modo'), s_.get('modo') or '')}{(' fino alle ' + s_['fino']) if s_.get('fino') and s_.get('modo') in ('manual', 'boost') else ''}"
                 f"{' · 🔥 acceso' if s_.get('acceso') else ''}"
-                f"{(' · 💧 ' + format(s_['umidita'], '.0f') + '%') if s_.get('umidita') is not None else ''}</span></div>", unsafe_allow_html=True)
+                f"{(' · 💧 ' + format(s_['umidita'], '.0f') + '%') if s_.get('umidita') is not None else ''}</span>{dm_boost_barra_html(s_)}</div>", unsafe_allow_html=True)
     if not dm_puo_comandare():
         return
     c1, c2, c3 = st.columns(3, gap="small")
