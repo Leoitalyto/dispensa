@@ -789,8 +789,8 @@ def schermata_lavoro():
     except Exception as ex:
         st.error(f"Non riesco a leggere i dati ({type(ex).__name__}). Riprova fra poco.")
         return
-    voci = ["💶 Buste paga", "📊 Anno per anno", "📑 Certificazione Unica", "🏛️ INPS", "🏢 Portale e posta", "🧮 Controllo ore", "💰 Stipendio previsto", "🤝 Sindacato · CAF · Patronato", "📝 Moduli da compilare"]
-    solo_admin = ("🧮 Controllo ore", "💰 Stipendio previsto", "📝 Moduli da compilare")   # personali: «📝 Moduli» è solo dell'amministratore (23/11)                   # servono al modulo ore dell'amministratore: gli utenti non le vedono
+    voci = ["💶 Buste paga", "📊 Anno per anno", "📑 Certificazione Unica", "🏛️ INPS", "🏢 Portale e posta", "🧮 Controllo ore", "💰 Stipendio previsto", "🤝 Sindacato · CAF · Patronato", "📝 Moduli da compilare", "📒 Foglio ore"]
+    solo_admin = ("🧮 Controllo ore", "💰 Stipendio previsto", "📝 Moduli da compilare", "📒 Foglio ore")   # personali: «📝 Moduli» è solo dell'amministratore (23/11)                   # servono al modulo ore dell'amministratore: gli utenti non le vedono
     if not (st.session_state.get("sess") or {}).get("admin"):
         voci_viste = [v for v in voci if v not in solo_admin]
     else:
@@ -802,8 +802,16 @@ def schermata_lavoro():
         st.session_state["lv_sezione"] = None
     if scelta is None:                                      # la schermata dei pulsanti grandi colorati, come in Amministrazione
         st.subheader("💼 Che cosa vuoi vedere?")
+        if "📒 Foglio ore" in voci_viste and "fo_avviso" in globals():            # le giornate dimenticate: avviso luminoso che porta dritto al foglio ore
+            try:
+                if fo_avviso(c):
+                    st.session_state["lv_sezione"] = "📒 Foglio ore"
+                    st.rerun()
+            except Exception:
+                pass
         with st.container(key="lv_hub"):
-            for i, et in enumerate(voci):
+            for i in [0, 1, 2, 3, 4, 9, 5, 6, 7, 8]:                                   # il foglio ore subito dopo le voci generali
+                et = voci[i]
                 if et not in voci_viste:
                     continue
                 if st.button(et, key=f"lv_b_{i}", width="stretch"):
@@ -833,6 +841,11 @@ def schermata_lavoro():
             ost_pagina(c)
         else:
             st.warning("La previsione dello stipendio non è disponibile.")
+    elif scelta == voci[9]:
+        if "fo_pagina" in globals():
+            fo_pagina(c)
+        else:
+            st.warning("Il foglio ore non è disponibile.")
     elif scelta == voci[8]:
         if "lm_pagina" in globals():
             lm_pagina(c)
