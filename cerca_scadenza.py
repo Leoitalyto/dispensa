@@ -189,6 +189,11 @@ def _csd_usato(rid):
         st.session_state["messaggio"] = f"✅ {n}: segnato come usato."
 
 
+def _csd_azzera():
+    st.session_state["csd_ultima"] = ""
+    st.session_state["csd_q"] = ""
+
+
 def csd_box():
     """Il campo di ricerca con i risultati, nella pagina Dispensa."""
     try:
@@ -200,12 +205,26 @@ def csd_box():
     oggi_ = oggi()
     st.markdown(_CSD_CSS, unsafe_allow_html=True)
     with st.container(key="csd_box"):
-        st.markdown("<div class='csd-titolo'>🔎 Cerca per scadenza</div>", unsafe_allow_html=True)
+        if st.session_state.get("csd_chiuso"):                      # pannello chiuso a mano: resta un solo tasto per richiamarlo (con l'ultima ricerca)
+            ultima = st.session_state.get("csd_ultima") or ""
+            if st.button("🔎 Riapri la ricerca per scadenza" + (f" · «{ultima}»" if ultima else ""), key="csd_riapri", width="stretch"):
+                st.session_state["csd_chiuso"] = False
+                st.rerun()
+            return
+        if "csd_q" not in st.session_state and st.session_state.get("csd_ultima"):
+            st.session_state["csd_q"] = st.session_state["csd_ultima"]      # tornando nella pagina (o dopo un'operazione) la ricerca è ancora lì
+        c_t, c_x = st.columns([4, 1], gap="small", vertical_alignment="center")
+        c_t.markdown("<div class='csd-titolo'>🔎 Cerca per scadenza</div>", unsafe_allow_html=True)
+        if c_x.button("✖", key="csd_chiudi", help="Chiudi il pannello (lo richiami con il tasto «Riapri la ricerca»)", width="stretch"):
+            st.session_state["csd_chiuso"] = True
+            st.rerun()
         q = st.text_input("Cerca per scadenza", key="csd_q", label_visibility="collapsed",
                           placeholder="es. 15/03/2027 · 03/2027 · marzo 2027 · scaduti · latte 2027")
+        st.session_state["csd_ultima"] = q
         if not q.strip():
             st.caption("Scrivi una data (anche solo mese e anno) o un nome: trovi subito il prodotto e lo modifichi, elimini o segni come usato.")
             return
+        st.button("🧹 Nuova ricerca", key="csd_nuova", width="stretch", on_click=_csd_azzera)
         ris, desc = csd_trova(elenco, q, oggi_)
         quanti = st.session_state.get("csd_n", CSD_MAX) if st.session_state.get("csd_q_prec") == q else CSD_MAX
         st.session_state["csd_q_prec"], st.session_state["csd_n"] = q, quanti
