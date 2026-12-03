@@ -615,18 +615,28 @@ def dm_sm_stato(ext_id):
 
 
 def _dm_sm_periodo(at):
-    """«2026-11-23T10:00:00/2026-11-23T11:30:00» → («2026-11-23T10:00», «2026-11-23T11:30») per la barra del boost; («», «») se non c'è."""
-    try:
-        a, b = str(at or "").split("/")[:2]
-        import datetime as _dt
-        _dt.datetime.strptime(a[:16], "%Y-%m-%dT%H:%M"), _dt.datetime.strptime(b[:16], "%Y-%m-%dT%H:%M")
-        return (a[:16], b[:16])
-    except Exception:
-        return ("", "")
+    """«2026-11-23T10:00:00/2026-11-23T11:30:00» → («2026-11-23T10:00», «2026-11-23T11:30»).
+    Se il termostato dà SOLO la fine («2026-11-23T11:30:00», succede quando il boost si accende dall'apparecchio) → («», «2026-11-23T11:30»).
+    («», «») se non c'è niente."""
+    import datetime as _dt
+    pezzi = [x.strip()[:16] for x in str(at or "").split("/") if x.strip()]
+    ok = []
+    for x in pezzi[:2]:
+        try:
+            _dt.datetime.strptime(x, "%Y-%m-%dT%H:%M")
+            ok.append(x)
+        except Exception:
+            ok.append("")
+    if len(ok) == 2 and ok[0] and ok[1]:
+        return (ok[0], ok[1])
+    if ok and ok[-1]:
+        return ("", ok[-1])
+    return ("", "")
 
 
 def _dm_boost_dal_registro(nome):
     """Il termostato non dice sempre quando finisce il boost: se l'ho avviato da VitaMemo lo so io (registro: «PiccolaLeo: boost 90 min» + ora).
+    Vale anche «PiccolaLeo: boost 60 min dal 2026-12-03T16:40» (durata detta dall'utente per un boost acceso dall'apparecchio).
     Vale solo se dopo non c'è un altro comando su quell'apparecchio (ferma il boost, automatico, spento…) e il tempo non è già passato."""
     import datetime as _dt
     import re as _re
@@ -637,16 +647,39 @@ def _dm_boost_dal_registro(nome):
         if not mie:
             return ("", "")
         ult = mie[-1]
-        m = _re.search(r"boost (\d+) min", str(ult.get("testo", "")))
+        testo = str(ult.get("testo", ""))
+        m = _re.search(r"boost (\d+) min", testo)
         if not m:
             return ("", "")
-        ini = _dt.datetime.fromisoformat(str(ult["il"])[:19])
+        dal = _re.search(r"dal (\d{4}-\d{2}-\d{2}T\d{2}:\d{2})", testo)
+        ini = _dt.datetime.fromisoformat(dal.group(1) if dal else str(ult["il"])[:19])
         fin = ini + _dt.timedelta(minutes=int(m.group(1)))
         if adesso() > fin + _dt.timedelta(minutes=5):
             return ("", "")
         return (ini.strftime("%Y-%m-%dT%H:%M"), fin.strftime("%Y-%m-%dT%H:%M"))
     except Exception:
         return ("", "")
+
+
+def _dm_boost_visto(nome):
+    """Boost acceso DALL'APPARECCHIO (il termostato non dice né inizio né fine): la prima volta che l'app lo vede lo scrive nel registro
+    («PiccolaLeo: boost acceso dal termostato»), così da quel momento si sa da quanto è acceso. Ritorna l'ora (datetime) o None."""
+    import datetime as _dt
+    try:
+        reg = list(_dm_leggi().get("registro") or [])
+        pref = (nome or "#") + ":"
+        mie = [r for r in reg if str(r.get("testo", "")).startswith(pref)]
+        if mie and "boost acceso dal termostato" in str(mie[-1].get("testo", "")):
+            ini = _dt.datetime.fromisoformat(str(mie[-1]["il"])[:19])
+            if adesso() - ini < _dt.timedelta(hours=3):
+                return ini
+        chiave = "_dm_bv_" + (nome or "#") + "|" + (str(mie[-1].get("il")) if mie else "")   # cambia quando il registro cambia: un boost nuovo si riscrive
+        if not st.session_state.get(chiave):                    # una sola scrittura per sessione, anche se la pagina si ridisegna
+            st.session_state[chiave] = True
+            _dm_log(f"{nome}: boost acceso dal termostato")
+        return adesso()
+    except Exception:
+        return None
 
 
 def _dm_mmss(sec):
@@ -658,7 +691,10 @@ def _dm_mmss(sec):
 _DM_TIMER_JS = r"""(function(){var w=window;if(w.__dmTimer)return;
 function mmss(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
  return h>0?h+':'+(m<10?'0':'')+m+':'+(x<10?'0':'')+x:m+':'+(x<10?'0':'')+x;}
-w.__dmTimer=setInterval(function(){var l=document.querySelectorAll('.dm-bst[data-resta]');
+w.__dmTimer=setInterval(function(){var u=document.querySelectorAll('.dm-bst[data-da]');
+ for(var j=0;j<u.length;j++){var q=u[j];if(!q.__ini){q.__ini=Date.now()-parseFloat(q.getAttribute('data-da'))*1000;}
+  var z=q.querySelector('.dm-timer');if(z){z.textContent=mmss((Date.now()-q.__ini)/1000);}}
+ var l=document.querySelectorAll('.dm-bst[data-resta]');
  for(var i=0;i<l.length;i++){var e=l[i];if(!e.__fine){e.__fine=Date.now()+parseFloat(e.getAttribute('data-resta'))*1000;}
   var tot=parseFloat(e.getAttribute('data-tot'))||1,r=Math.max(0,(e.__fine-Date.now())/1000),f=Math.min(1,Math.max(0,1-r/tot));
   var col=r<=600?'#e53935':(f>.5?'#fb8c00':'#2e9e4f');
@@ -681,17 +717,34 @@ def dm_timer_attiva():
 
 
 def dm_boost_barra_html(s_, nome=None):
-    """La barra del boost: da quando è partito a quando finisce, con il cursore sul momento di adesso e «restano N min»."""
+    """Il timer del boost (o della temperatura a mano «fino alle…»): da quando è partito a quando finisce, con il conto alla rovescia.
+    Se il boost è stato acceso dall'apparecchio e il termostato non dice la fine: conta da quanto è acceso (e si può dire la durata)."""
     try:
         import datetime as _dt
-        if (s_ or {}).get("modo") != "boost":
+        modo = (s_ or {}).get("modo")
+        if modo not in ("boost", "manual"):
             return ""
         a, b = (s_.get("periodo") or ("", ""))
+        if modo == "boost" and not (a and b):
+            ra, rb = _dm_boost_dal_registro(nome)
+            if ra and rb and (not b or abs((_dt.datetime.strptime(rb, "%Y-%m-%dT%H:%M") - _dt.datetime.strptime(b, "%Y-%m-%dT%H:%M")).total_seconds()) < 600):
+                a, b = ra, rb
+        if b and not a:                                         # si sa solo la fine: l'inizio è la fine meno 30, 60 o 90 minuti (le durate del boost)
+            fin_ = _dt.datetime.strptime(b, "%Y-%m-%dT%H:%M")
+            resta_m = max(0.0, (fin_ - adesso()).total_seconds() / 60)
+            dur = 30 if resta_m <= 30 else 60 if resta_m <= 60 else 90 if resta_m <= 90 else int(-(-resta_m // 30) * 30)
+            a = (fin_ - _dt.timedelta(minutes=dur)).strftime("%Y-%m-%dT%H:%M")
         if not a or not b:
-            a, b = _dm_boost_dal_registro(nome)
-        if not a or not b:
-            return ("<div class='dm-bst'><div class='dm-bst-t'>🚀 Boost attivo: il termostato non dice quando finisce "
-                    "(l'avrai avviato dall'app BTicino). Avvialo da qui e vedrai la barra.</div></div>")
+            if modo != "boost":
+                return ""
+            ini = _dm_boost_visto(nome)
+            if not ini:
+                return ""
+            da = max(0.0, (adesso() - ini).total_seconds())
+            return (f"<div class='dm-bst' data-da='{da:.0f}'><div class='dm-bst-t'>🚀 Boost acceso dal termostato · acceso da</div>"
+                    f"<div class='dm-timer' style='color:#fb8c00'>{_dm_mmss(da)}</div>"
+                    f"<div class='dm-bst-e'><span>visto acceso alle {ini.strftime('%H:%M')}</span><span>il termostato non dice quando finisce</span></div>"
+                    f"<div class='dm-bst-t' style='font-size:.8rem;margin-top:4px'>Dimmi la durata che hai scelto sull'apparecchio (tasti qui sotto) e vedrai il conto alla rovescia.</div></div>")
         ini, fin = _dt.datetime.strptime(a, "%Y-%m-%dT%H:%M"), _dt.datetime.strptime(b, "%Y-%m-%dT%H:%M")
         tot = (fin - ini).total_seconds()
         if tot <= 0:
@@ -700,7 +753,8 @@ def dm_boost_barra_html(s_, nome=None):
         resta = max(0.0, (fin - now).total_seconds())
         fatto = min(1.0, max(0.0, (now - ini).total_seconds() / tot))
         col = "#e53935" if resta <= 600 else "#fb8c00" if fatto > .5 else "#2e9e4f"
-        return (f"<div class='dm-bst' data-resta='{resta:.0f}' data-tot='{tot:.0f}'><div class='dm-bst-t'>🚀 Boost acceso · mancano</div>"
+        tit = "🚀 Boost acceso · mancano" if modo == "boost" else "✋ Temperatura a mano · mancano"
+        return (f"<div class='dm-bst' data-resta='{resta:.0f}' data-tot='{tot:.0f}'><div class='dm-bst-t'>{tit}</div>"
                 f"<div class='dm-timer' style='color:{col}'>{_dm_mmss(resta)}</div>"
                 f"<div class='dm-bst-pista'><i style='width:{fatto * 100:.1f}%;background:{col}'></i><b style='left:{fatto * 100:.1f}%;border-color:{col}'></b></div>"
                 f"<div class='dm-bst-e'><span>partito alle {ini.strftime('%H:%M')}</span><span>finisce alle {fin.strftime('%H:%M')}</span></div></div>")
@@ -708,11 +762,31 @@ def dm_boost_barra_html(s_, nome=None):
         return ""
 
 
+def dm_boost_durata_ui(s_, nome, k):
+    """Sotto il timer «acceso da…»: tre tasti 30 / 60 / 90 min per dire quanto dura il boost acceso dall'apparecchio."""
+    try:
+        if (s_ or {}).get("modo") != "boost":
+            return
+        a, b = (s_.get("periodo") or ("", ""))
+        if b or any(_dm_boost_dal_registro(nome)):
+            return
+        ini = _dm_boost_visto(nome)
+        if not ini:
+            return
+        cols = st.columns(3, gap="small")
+        for c_, mi in zip(cols, (30, 60, 90)):
+            if c_.button(f"⏱️ {mi} min", key=f"{k}_bdur{mi}", width="stretch"):
+                _dm_log(f"{nome}: boost {mi} min dal {ini.strftime('%Y-%m-%dT%H:%M')} (acceso dal termostato)")
+                st.rerun()
+    except Exception:
+        pass
+
+
 def _dm_sm_fine(at):
     """«2026-11-23T10:00:00/2026-11-23T11:30:00» → «11:30» (o «24/11 11:30» se non è oggi)."""
     try:
         import datetime as _dt
-        fine = str(at or "").split("/")[1][:16]
+        fine = [x for x in str(at or "").split("/") if x.strip()][-1].strip()[:16]
         d = _dt.datetime.strptime(fine, "%Y-%m-%dT%H:%M")
         try:
             oggi = adesso().date()
@@ -940,8 +1014,10 @@ def _dm_controlli_smarther(x, k):
                 f" · modo: <b>{ {'automatic': 'automatico', 'manual': 'manuale', 'boost': 'boost', 'off': 'spento', 'protection': 'antigelo'}.get(s.get('modo'), s.get('modo') or '?') }</b>"
                 f"{' · 🔥 caldaia accesa' if s.get('acceso') else ''}</div></div>", unsafe_allow_html=True)
     dm_timer_attiva()
-    if s.get("modo") == "boost" and dm_boost_barra_html(s, x.get("nome")):
-        st.markdown(f"<div class='dm-card'>{dm_boost_barra_html(s, x.get('nome'))}</div>", unsafe_allow_html=True)
+    _bar = dm_boost_barra_html(s, x.get("nome"))
+    if _bar:
+        st.markdown(f"<div class='dm-card'>{_bar}</div>", unsafe_allow_html=True)
+        dm_boost_durata_ui(s, x.get("nome"), k)
     if s.get("fino") and s.get("modo") in ("manual", "boost"):
         st.caption(f"⏱️ {'Boost' if s.get('modo') == 'boost' else 'Manuale'} fino alle {s['fino']}, poi torna al programma automatico.")
     if not dm_puo_comandare():
@@ -1370,6 +1446,7 @@ def _dm_rapido_smarther(x, k):
                 f" · {modi.get(s_.get('modo'), s_.get('modo') or '')}{(' fino alle ' + s_['fino']) if s_.get('fino') and s_.get('modo') in ('manual', 'boost') else ''}"
                 f"{' · 🔥 acceso' if s_.get('acceso') else ''}"
                 f"{(' · 💧 ' + format(s_['umidita'], '.0f') + '%') if s_.get('umidita') is not None else ''}</span>{dm_boost_barra_html(s_, x.get('nome'))}</div>", unsafe_allow_html=True)
+    dm_boost_durata_ui(s_, x.get("nome"), k + "_r")
     if not dm_puo_comandare():
         return
     c1, c2, c3 = st.columns(3, gap="small")

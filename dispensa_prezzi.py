@@ -526,9 +526,10 @@ def dp_box_finiti():
             _dp_scelte_voce(v, f"dpb_{v['id']}", st.rerun, off.get(v["id"], ""))
 
 
-def _dp_pannello_prezzo(r, ss):
+def _dp_pannello_prezzo(r, ss, aperto=False):
     k = f"dpp_{r.get('id')}"
-    with st.expander("💶 Prezzo, peso e prezzo al kg"):
+    import contextlib as _ctx
+    with (_ctx.nullcontext() if aperto else st.expander("💶 Prezzo, peso e prezzo al kg")):
         st.caption("Il prezzo va nell'archivio di 🛒 Spesa Smart: così sai dove costa meno e quando è in offerta.")
         a_peso = st.toggle("⚖️ Venduto a peso (frutta, verdura, carne, gastronomia…)", key=k + "_peso")
         neg_noti = _dp_negozi(ss)

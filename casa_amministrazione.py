@@ -974,7 +974,7 @@ def _amm_schermata_spese(c):
         nuovi = st.multiselect("Giorni prima della scadenza (valgono per le nuove spese)", AMM_GIORNI_AVVISO, default=att, key="amm_giorni_ms",
                                format_func=lambda g: "il giorno stesso" if g == 0 else f"{g} giorno" if g == 1 else f"{g} giorni")
         st.session_state["amm_giorni_default"] = nuovi or AMM_GIORNI_DEFAULT
-        st.caption("Gli avvisi arrivano sui canali che hai scelto in **Salute → 🔔 Scegli come ricevere gli avvisi** (Telegram, email, WhatsApp, SMS), con la casella **«🏡 Avvisami anche di Casa»** accesa. "
+        st.caption("Gli avvisi arrivano sui canali scelti nel tasto **🔔 Avvisi di questa sezione**, qui in Casa (recapiti in «📇 I miei recapiti», interruttore «Ricevi gli avvisi di questa sezione» acceso). "
                    "Ogni spesa può avere i suoi giorni e può essere spenta: si cambiano da **✏️ Modifica**. Dentro l'app le rate in scadenza o scadute compaiono in cima a Casa e fanno lampeggiare il pulsante nella Home.")
         ev = amm_eventi_rate(spese, oggi_, st.session_state.get("amm_giorni_default"))
         st.markdown("**🔔 Suono sul telefono anche con l'app chiusa**")
@@ -1687,7 +1687,7 @@ def _amm_schermata_raccolta(c):
                         x["avvisi"] = nuovi
                 _amm_salva(_fn, "Raccolta: avvisi")
                 st.rerun()
-        st.caption("I messaggi arrivano sui canali scelti in **Salute → 🔔 Scegli come ricevere gli avvisi**, con **«🏡 Avvisami anche di Casa»** acceso, **entro mezz'ora dall'ora scelta**. "
+        st.caption("I messaggi arrivano sui canali scelti nel tasto **🔔 Avvisi di questa sezione** qui in Casa, **entro mezz'ora dall'ora scelta**. "
                    "L'app non può suonare da sola: il suono è quello di Telegram, WhatsApp o email. Per un **allarme del telefono** scarica il calendario qui sotto.")
         casa_nome = ""
         ev = amm_eventi_raccolta(p, [e for e in eccez if (e.get("programma_id") or p["id"]) == p["id"]], oggi_, casa_nome)
