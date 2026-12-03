@@ -625,17 +625,57 @@ def _lu_salva_esito(percorso, sez, did, voce):
         pass
 
 
-def _lu_avvia(sez, d, tutti=False, solo=None):
+LU_INSIEME = 2                                                             # documenti letti INSIEME (uno lento non blocca gli altri)
+
+
+def _lu_saltati(sez):
+    """Documenti saltati (troppo lenti o non letti) in questa serie: il «continua da solo» non li riprova all'infinito."""
+    return _LU_LAVORI.setdefault((_lu_chi(), sez, "saltati"), set())
+
+
+def lu_continua_attivo(d):
+    return (d.get("impostazioni") or {}).get("lu_continua") is not False
+
+
+def _lu_continua(sez, d=None):
+    """▶️ Continua da solo: se non c'è una lettura in corso e restano documenti da controllare (non già saltati), la lettura riparte."""
+    try:
+        lav = _LU_LAVORI.get((_lu_chi(), sez))
+        if lav and lav.get("stato") == "corre":
+            return False
+        if d is None:
+            try:
+                carica_dati.clear()
+            except Exception:
+                pass
+            d = carica_dati(crea_archivio(), st.session_state["percorso"])
+        if not lu_continua_attivo(d) or not lu_attivo():
+            return False
+        salt = _lu_saltati(sez)
+        resta = [x for x in lu_da_controllare(sez, d) if x["id"] not in salt and not x.get("proposta_lu")]
+        if not resta:
+            return False
+        _lu_avvia(sez, d, False, escludi=salt, continua=True)
+        return True
+    except Exception:
+        return False
+
+
+def _lu_avvia(sez, d, tutti=False, solo=None, escludi=None, continua=False):
     memoria = lu_memoria_regole(d, sez)
     k = (_lu_chi(), sez)
     cfg = LU_SEZIONI[sez]
-    docs = [dict(x) for x in lu_da_controllare(sez, d, tutti) if solo is None or x.get("id") in solo][:80]
+    escludi = set(escludi or ())
+    docs = [dict(x) for x in lu_da_controllare(sez, d, tutti) if (solo is None or x.get("id") in solo) and x.get("id") not in escludi][:80]
     perm = {p for p in IL_FORNITORI if _il_permesso(p)} if "_il_permesso" in globals() else None
     lav = {"stato": "corre", "i": 0, "n": len(docs), "inizio": _lu_time.time(), "inizio_doc": _lu_time.time(), "segnale": _lu_time.time(), "servizio": "", "titolo": "",
-           "fatti": 0, "cambi": 0, "errori": [], "stop": False, "percorso": st.session_state.get("percorso")}
+           "fatti": 0, "cambi": 0, "errori": [], "saltati_ids": [], "in_corso": {}, "finiti": 0, "stop": False, "continua": continua,
+           "percorso": st.session_state.get("percorso")}
     _LU_LAVORI[k] = lav
     tipi = cfg["tipi"]()
     anticipo = {}
+    blocco = _lu_thr.Lock()
+    prossimo = [0]
 
     def _lu_con_dest(sez_, x, letto):
         cambi = lu_cambi(sez_, x, letto)
@@ -651,6 +691,8 @@ def _lu_avvia(sez, d, tutti=False, solo=None):
     def _uno(x):
         if _lu_os.environ.get("VM_LU_FINTO"):                              # solo per le prove automatiche: lettura finta
             _lu_time.sleep(float(_lu_os.environ["VM_LU_FINTO"]))
+            if _lu_os.environ.get("VM_LU_LENTO") and _lu_os.environ["VM_LU_LENTO"] in _lu_titolo(x):
+                _lu_time.sleep(float(_lu_os.environ.get("VM_LU_LENTO_S", "30")))
             letto = {"tipo": x.get("tipo") or tipi[0], "campi": {"scadenza": "2031-07-15", "numero": "CA12345AB", "scadenza_doc": "2026-12-31", "data": "2026-01-10"}, "problemi": {}, "fonti": ["groq"], "dubbi": []}
             letto["riassunto"] = "Documento di prova letto dall'IA: " + _lu_titolo(x)
             letto["parole"] = "prova, " + str(x.get("tipo") or "")
@@ -658,7 +700,8 @@ def _lu_avvia(sez, d, tutti=False, solo=None):
                 n_, c_, s_ = (_lu_os.environ["VM_LU_CHI"].split("|") + ["", "", ""])[:3]
                 letto["chi"] = {"intestatario": n_, "cf_intestatario": c_, "sezione": s_}
             return _lu_con_dest(sez, x, letto)
-        pronto = anticipo.pop(x.get("id"), None)
+        with blocco:
+            pronto = anticipo.pop(x.get("id"), None)
         files = (pronto(60) if pronto else None) or cfg["file"](x)          # il file era già stato scaricato in anticipo (velocità)?
         if not files:
             return {"errore": "file non trovato"}
@@ -667,38 +710,63 @@ def _lu_avvia(sez, d, tutti=False, solo=None):
             return {"errore": "nessun servizio ha risposto"}
         return _lu_con_dest(sez, x, letto)
 
-    def _corri():
-        try:
-            if "_IL_TL" in globals():
-                _IL_TL.lavoro, _IL_TL.permessi = lav, perm
-            for i, x in enumerate(docs):
-                if lav.get("stop"):
-                    break
-                if "il_prepara_dopo" in globals() and not _lu_os.environ.get("VM_LU_FINTO"):    # il file del documento dopo si scarica mentre l'IA legge questo
-                    for x_ in docs[i:i + 2]:
+    def _lettore():
+        """Un lettore: prende il prossimo documento libero finché ce ne sono (ne lavorano LU_INSIEME insieme)."""
+        while not lav.get("stop"):
+            with blocco:
+                i = prossimo[0]
+                if i >= len(docs):
+                    return
+                prossimo[0] += 1
+                if "il_prepara_dopo" in globals() and not _lu_os.environ.get("VM_LU_FINTO"):    # il file dei documenti dopo si scarica mentre l'IA legge
+                    for x_ in docs[i + 1:i + 1 + LU_INSIEME]:
                         if x_.get("id") not in anticipo:
                             anticipo[x_.get("id")] = il_prepara_dopo(lambda x_=x_: cfg["file"](x_))
-                lav.update(i=i, inizio_doc=_lu_time.time(), segnale=_lu_time.time(), titolo=_lu_titolo(x), servizio="")
-                if "_IL_TL" in globals():
-                    _IL_TL.scadenza = _lu_time.time() + LU_MAX_DOC
-                    _IL_TL.doc_i = i
-                ris = {}
-                def fn(x=x):
+            x = docs[i]
+            lav["in_corso"][x["id"]] = (_lu_titolo(x), _lu_time.time())
+            lav.update(i=i, inizio_doc=_lu_time.time(), segnale=_lu_time.time(), titolo=_lu_titolo(x), servizio="")
+            if "_IL_TL" in globals():
+                _IL_TL.lavoro, _IL_TL.permessi = lav, perm
+                _IL_TL.scadenza = _lu_time.time() + LU_MAX_DOC
+                _IL_TL.doc_i = i
+
+            def fn(x=x):
+                try:
+                    return _uno(x)
+                except Exception as e_:                                    # un errore vero si dice (non «troppo lento»)
+                    return {"errore": f"errore {type(e_).__name__}: {str(e_)[:80]}"}
+            if "_il_con_controllo" in globals():
+                finito, ris = _il_con_controllo(fn, LU_MAX_DOC + 20)
+                ris = ris if finito and ris else {"errore": "troppo lento, saltato"}
+            else:
+                ris = fn()
+            lav["in_corso"].pop(x["id"], None)
+            lav["segnale"] = _lu_time.time()
+            if ris.get("errore"):
+                lav["errori"].append(f"{_lu_titolo(x)} ({ris['errore']})")
+                lav["saltati_ids"].append(x["id"])
+            else:
+                _lu_salva_esito(lav["percorso"], sez, x["id"], ris)
+                lav["fatti"] += 1
+                lav["cambi"] += 1 if ris.get("cambi") else 0
+            lav["finiti"] += 1
+            if "_IL_TL" in globals():
+                _IL_TL.lavoro = _IL_TL.permessi = _IL_TL.scadenza = None
+
+    def _corri():
+        try:
+            fili = []
+            for _j in range(max(1, min(LU_INSIEME, len(docs)))):
+                t_j = _lu_thr.Thread(target=_lettore, daemon=True, name=f"lu_{sez}_{_j}")
+                if ctx_ is not None:
                     try:
-                        return _uno(x)
-                    except Exception as e_:                                # un errore vero si dice (non «troppo lento»)
-                        return {"errore": f"errore {type(e_).__name__}: {str(e_)[:80]}"}
-                if "_il_con_controllo" in globals():
-                    finito, ris = _il_con_controllo(fn, LU_MAX_DOC + 20)
-                    ris = ris if finito and ris else {"errore": "troppo lento, saltato"}
-                else:
-                    ris = fn()
-                if ris.get("errore"):
-                    lav["errori"].append(f"{_lu_titolo(x)} ({ris['errore']})")
-                else:
-                    _lu_salva_esito(lav["percorso"], sez, x["id"], ris)
-                    lav["fatti"] += 1
-                    lav["cambi"] += 1 if ris.get("cambi") else 0
+                        add_script_run_ctx(t_j, ctx_)
+                    except Exception:
+                        pass
+                fili.append(t_j)
+                t_j.start()
+            for t_j in fili:
+                t_j.join()
             if "il_coda_attendi" in globals():
                 il_coda_attendi(lav.get("percorso"))                          # prima di dire «fatto», tutto scritto
             lav["stato"] = "fermato" if lav.get("stop") else "fatto"
@@ -706,19 +774,25 @@ def _lu_avvia(sez, d, tutti=False, solo=None):
             lav["stato"], lav["errore"] = "errore", f"{type(e_).__name__}: {e_}"[:200]
         finally:
             lav["fine"] = _lu_time.time()
-            if "_IL_TL" in globals():
-                _IL_TL.lavoro = _IL_TL.permessi = _IL_TL.scadenza = None
+            _LU_LAVORI.setdefault((lav_chi, sez, "saltati"), set()).update(lav.get("saltati_ids") or [])
 
-    t_ = _lu_thr.Thread(target=_corri, daemon=True, name=f"lu_{sez}")
+    lav_chi = k[0]
+    ctx_ = None
     try:
         from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
-        add_script_run_ctx(t_, get_script_run_ctx())
+        ctx_ = get_script_run_ctx()
     except Exception:
         pass
+    t_ = _lu_thr.Thread(target=_corri, daemon=True, name=f"lu_{sez}")
+    if ctx_ is not None:
+        try:
+            add_script_run_ctx(t_, ctx_)
+        except Exception:
+            pass
     t_.start()
 
 
-def _lu_vivo(sez):
+def _lu_vivo(sez, n_pend=0):
     @st.fragment(run_every=2)
     def _f():
         lav = _LU_LAVORI.get((_lu_chi(), sez))
@@ -729,15 +803,23 @@ def _lu_vivo(sez):
             lav.update(stato="errore", errore="la lettura non rispondeva più", fine=ora)
         if lav["stato"] != "corre":
             st.rerun()
-        i, n = lav.get("i", 0), max(1, lav.get("n", 1))
-        su_doc, tot = int(ora - lav.get("inizio_doc", ora)), int(ora - lav.get("inizio", ora))
+        if not n_pend and lav.get("cambi", 0) > lav.get("cambi_mostrati", 0) and ora - lav.get("rerun_il", 0) > 5:
+            lav["rerun_il"] = ora                                          # prima proposta pronta: compare subito qui sopra, senza toccare niente
+            st.rerun()
+        n = max(1, lav.get("n", 1))
+        finiti = lav.get("finiti", 0)
+        tot = int(ora - lav.get("inizio", ora))
         punti = "●" * (1 + tot % 4) + "○" * (3 - tot % 4)
+        righe = "".join(f"📄 {_lu_html.escape(t_)} · <b>{int(ora - t0)} s</b><br>" for t_, t0 in list((lav.get("in_corso") or {}).values())[:LU_INSIEME])
         st.markdown(f"<div style='border:1px solid #38bdf8;border-radius:14px;padding:10px 12px;margin:6px 0'><b>🤖 Lettura in corso {punti}</b><br>"
-                    f"📄 Documento <b>{min(i + 1, n)} di {n}</b>: {_lu_html.escape(lav.get('titolo', ''))}<br>⏱️ Su questo documento da <b>{su_doc} s</b><br>"
+                    f"Fatti <b>{finiti} di {n}</b> · ne leggo <b>{LU_INSIEME} insieme</b><br>{righe or '📄 preparo i documenti…<br>'}"
                     f"🔄 Sto chiedendo a: <b>{_lu_html.escape(lav.get('servizio') or 'preparo il documento…')}</b><br>"
-                    f"✅ Letti: <b>{lav.get('fatti', 0)}</b> · da cambiare: <b>{lav.get('cambi', 0)}</b><br>⌛ {tot // 60} min {tot % 60} s</div>", unsafe_allow_html=True)
-        st.progress(min(1.0, (i + 0.5) / n))
-        st.caption("📱 Puoi usare altre app o spegnere lo schermo: la lettura continua. Ogni documento è salvato appena letto.")
+                    f"✅ Letti: <b>{lav.get('fatti', 0)}</b> · da cambiare: <b>{lav.get('cambi', 0)}</b>"
+                    + (f" · saltati: <b>{len(lav.get('saltati_ids') or [])}</b>" if lav.get("saltati_ids") else "")
+                    + f"<br>⌛ {tot // 60} min {tot % 60} s</div>", unsafe_allow_html=True)
+        st.progress(min(1.0, finiti / n))
+        st.caption("📱 Puoi usare altre app o spegnere lo schermo: la lettura continua. Ogni documento è salvato appena letto. "
+                   "Le proposte compaiono qui sopra: puoi confermarle **mentre la lettura va avanti**.")
         if st.button("⏹ Ferma la lettura", key=f"lu_stop_{sez}", width="stretch"):
             lav["stop"] = True
     _f()
@@ -1056,11 +1138,19 @@ def lu_pannello(sez):
         lav = _LU_LAVORI.get((_lu_chi(), sez))
         corre = bool(lav and lav["stato"] == "corre")
     pend = [x for x in tutti_docs if x.get("proposta_lu")]
+    if (not corre and lav and lav.get("continua") and lav.get("stato") == "fatto" and not lav.get("ripartito")
+            and lav.get("fatti", 0) and not pend):                     # giro finito (massimo 80 alla volta) e niente da confermare: si prosegue da soli
+        lav["ripartito"] = True
+        if _lu_continua(sez, d):
+            lav = _LU_LAVORI.get((_lu_chi(), sez))
+            corre = True
+    if lav:
+        lav["cambi_mostrati"] = lav.get("cambi", 0) if pend else lav.get("cambi_mostrati", 0)
     if corre or pend:
         with st.container(border=True, key=f"lu_vista_{sez}"):
             st.markdown("<div style='font-weight:700'>🤖 Rileggi e ricataloga con l'IA</div>", unsafe_allow_html=True)
             if corre:
-                _lu_vivo(sez)
+                _lu_vivo(sez, len(pend))
             if pend:
                 st.markdown(f"<div style='font-weight:700;margin:6px 0'>🟡 Proposte da confermare: {len(pend)}</div>", unsafe_allow_html=True)
                 scelti, correzioni, rifiuta_tipo = [], {}, set()
@@ -1097,10 +1187,14 @@ def lu_pannello(sez):
                     for i_ in rifiuta_tipo:                                  # tipo rifiutato: quel dato non si applica e si impara
                         correzioni.setdefault(i_, {})["tipo"] = ""
                     _lu_salva_conferma(sez, scelti, ids, correzioni | ({"_rifiuta_tipo": rifiuta_tipo} if rifiuta_tipo else {}))
-                    st.toast(f"Aggiornati {len(scelti)} documenti" + (" · ho imparato le tue correzioni" if correzioni or rifiuta_tipo else ""))
+                    prosegue = _lu_continua(sez)
+                    st.toast(f"Aggiornati {len(scelti)} documenti" + (" · ho imparato le tue correzioni" if correzioni or rifiuta_tipo else "")
+                             + (" · ▶️ continuo con i prossimi" if prosegue else ""))
                     st.rerun()
                 if c2.button("✖ Non applicare", key=f"lu_no_{sez}", width="stretch"):
                     _lu_salva_conferma(sez, [], ids, {"_rifiuta_tipo": rifiuta_tipo} if rifiuta_tipo else None)
+                    if _lu_continua(sez):
+                        st.toast("▶️ Continuo con i prossimi documenti")
                     st.rerun()
     _lu_segnalati_ui(sez, tutti_docs)
     lu_ricerca_ui(sez)
@@ -1119,10 +1213,19 @@ def lu_pannello(sez):
                        + (f" · interrotta ({lav.get('errore')})" if lav.get("errore") else ""))
         if sez in ("documenti", "casa"):
             lu_ui_persone()
+        cont = st.toggle("▶️ Continua da solo: dopo ogni ✅ Applica (o ✖ Non applicare) leggo subito i documenti non ancora controllati",
+                         value=lu_continua_attivo(d), key=f"lu_cont_{sez}")
+        if cont != lu_continua_attivo(d):
+            salva(lambda dd, v=cont: dd.setdefault("impostazioni", {}).__setitem__("lu_continua", v), "Rilettura IA: continua da solo")
+        salt = [x for x in lu_da_controllare(sez, d) if x["id"] in _lu_saltati(sez)]
+        if salt:
+            st.caption(f"⏭️ Saltati in questa serie (troppo lenti o non letti): **{len(salt)}**. Il «continua da solo» non li riprova; "
+                       "tocca qui sotto **🔍 Leggi e cataloga** per riprovarli insieme agli altri.")
         tutti = st.checkbox(f"Rileggi anche quelli già controllati (tutti i {n})", key=f"lu_tutti_{sez}")
         quanti = n if tutti else resta
         if st.button(f"🔍 Leggi e cataloga {quanti} document" + ("o" if quanti == 1 else "i"), key=f"lu_via_{sez}", width="stretch", disabled=not quanti):
-            _lu_avvia(sez, d, tutti)
+            _lu_saltati(sez).clear()
+            _lu_avvia(sez, d, tutti, continua=cont)
             st.rerun()
 
 
