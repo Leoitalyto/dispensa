@@ -139,10 +139,10 @@ def avs_guida_testo(sez):
     cap = _AVS_CAPACITA.get(sez, {})
     righe = ["**Come ricevere gli avvisi:**"]
     if cap.get("invio"):
-        righe += ["1. Vai in **🩺 Salute → 🔔 Scegli come ricevere gli avvisi** e scrivi i tuoi recapiti (Telegram, email, WhatsApp, SMS), una volta sola.",
-                  "2. Qui sopra spunta i canali che vuoi per questa sezione, oppure lascia «come le altre sezioni».",
+        righe += ["1. Apri **📇 I miei recapiti** qui sopra e scrivi i tuoi recapiti (Telegram, email, WhatsApp, SMS), una volta sola: valgono per tutte le sezioni.",
+                  "2. Spunta i canali che vuoi per questa sezione, oppure lascia «come le altre sezioni».",
                   "3. Gli avvisi li manda un programma automatico: controlla ogni mezz'ora, quindi l'ora scelta può slittare di qualche minuto.",
-                  "4. Per provare, in Salute premi **📨 Mandami un messaggio di prova**."]
+                  "4. Per provare, sempre in **📇 I miei recapiti** premi **📨 Mandami un messaggio di prova**."]
     else:
         righe += ["Per questa sezione gli avvisi si vedono qui nell'app (campanellino con il numero) e sulla Home.",
                   "Per averli anche sul telefono, scarica il calendario qui sotto."]
@@ -150,6 +150,74 @@ def avs_guida_testo(sez):
               "Oppure da calendar.google.com → ⚙️ Impostazioni → Importa ed esporta → Importa. Gli appuntamenti si aggiornano se lo importi di nuovo "
               "(non si duplicano). Non è un collegamento automatico: se cambi una data, scarica e importa ancora."]
     return "\n".join(righe)
+
+
+def _avs_valida_recapiti(tg, ml, wa, sm):
+    """(valori puliti, errore) — stesse regole di Salute."""
+    import re as _re
+    tg, ml = (tg or "").strip(), (ml or "").strip()
+    sm = _re.sub(r"[\s.\-]", "", sm or "")
+    if sm and _re.fullmatch(r"3\d{8,9}", sm):
+        sm = "+39" + sm
+    wa = _re.sub(r"[\s.\-()]", "", wa or "")
+    if wa.startswith("00"):
+        wa = "+" + wa[2:]
+    if wa and _re.fullmatch(r"3\d{8,9}", wa):
+        wa = "+39" + wa
+    if tg and not _re.fullmatch(r"-?\d{5,15}", tg):
+        return None, "Il Chat ID di Telegram è un numero (per esempio 123456789)."
+    if ml and not _re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]{2,}", ml):
+        return None, "L'indirizzo email non sembra corretto."
+    if wa and not _re.fullmatch(r"\+\d{8,15}", wa):
+        return None, "Il numero di WhatsApp deve essere un cellulare, per esempio 333 1234567 oppure +39 333 1234567."
+    if sm and not _re.fullmatch(r"\+\d{8,15}", sm):
+        return None, "Il numero per gli SMS deve essere un cellulare, per esempio 333 1234567 oppure +39 333 1234567."
+    return (tg, ml, wa, sm), ""
+
+
+def _avs_recapiti(d, k):
+    """📇 I miei recapiti, dentro il pannello avvisi di OGNI sezione: gli stessi campi di Salute (un solo posto dove sono salvati),
+    così non serve spostarsi in un'altra sezione. Con la prova del messaggio."""
+    manca = not any(str(d.get(f) or "").strip() for _c, _n, f in _AVS_CANALI)
+    with st.expander("📇 I miei recapiti (Telegram, email, WhatsApp, SMS)" + (" — da compilare" if manca else ""), expanded=manca):
+        st.caption("Sono gli stessi recapiti per tutte le sezioni: se li cambi qui, cambiano anche in Salute, Casa, Auto e nelle altre.")
+        with st.form(k + "rec_form"):
+            tg = st.text_input("📱 Chat ID di Telegram (solo numeri)", value=str(d.get("telegram_chat_id") or ""), placeholder="es. 123456789")
+            ml = st.text_input("✉️ Indirizzo email", value=str(d.get("avviso_email") or ""), placeholder="nome@esempio.it")
+            wa = st.text_input("🟢 Numero WhatsApp", value=str(d.get("avviso_whatsapp") or ""), placeholder="es. +39 333 1234567")
+            wk = st.text_input("🔑 Chiave CallMeBot per WhatsApp", value=str(d.get("avviso_whatsapp_chiave") or ""),
+                               help="La chiave che CallMeBot ti manda su WhatsApp la prima volta: senza, WhatsApp non parte.")
+            sm = st.text_input("💬 Numero per gli SMS (a pagamento)", value=str(d.get("avviso_sms") or ""), placeholder="es. 333 1234567")
+            st.markdown("**Canali usati da tutte le sezioni** (quelle lasciate «come le altre sezioni»):")
+            gen = avs_canali_generali(d)
+            scelti = [cod for cod, nome, _f in _AVS_CANALI if st.checkbox(nome, value=cod in gen, key=k + "rg_" + cod)]
+            ok = st.form_submit_button("💾 Salva i recapiti", width="stretch")
+        if ok:
+            val, err = _avs_valida_recapiti(tg, ml, wa, sm)
+            if err:
+                st.error(err)
+            else:
+                tg, ml, wa, sm = val
+                campi = {"telegram": tg, "email": ml, "whatsapp": wa, "sms": sm}
+                vuoti = [nome for cod, nome, _f in _AVS_CANALI if cod in scelti and not campi[cod]]
+                if vuoti:
+                    st.error("Hai spuntato " + ", ".join(vuoti) + " ma il suo recapito è vuoto.")
+                elif "whatsapp" in scelti and not wk.strip():
+                    st.error("Per WhatsApp serve anche la chiave CallMeBot.")
+                else:
+                    nuovi = {"telegram_chat_id": tg, "avviso_email": ml, "avviso_whatsapp": wa, "avviso_whatsapp_chiave": wk.strip(),
+                             "avviso_sms": sm, "avvisi_canali": scelti}
+                    try:
+                        salva_file(percorso_mio(), lambda dd: dd.update(nuovi), "Avvisi: recapiti")
+                        st.success("✅ Recapiti salvati.")
+                        d.update(nuovi)
+                    except Exception as e:
+                        st.error(f"Non sono riuscito a salvare: {e}")
+        if "av_prova_ui" in globals():
+            try:
+                av_prova_ui(d)
+            except Exception as e_:
+                st.caption(f"(la prova dei messaggi non è disponibile adesso: {type(e_).__name__})")
 
 
 def _avs_corpo(sez, etichetta):
@@ -170,7 +238,8 @@ def _avs_corpo(sez, etichetta):
         st.success("Per ora non c'è niente in scadenza.")
     nuovo = dict(c)
     if cap.get("invio"):
-        nuovo["attivo"] = st.toggle("Ricevi gli avvisi di questa sezione", value=c.get("attivo", True) is not False, key=k + "attivo")
+        _att0 = c.get("attivo", True) is not False and (sez != "casa" or bool(d.get("avvisi_casa")))     # Casa: il programma guarda anche «avvisi_casa»
+        nuovo["attivo"] = st.toggle("Ricevi gli avvisi di questa sezione", value=_att0, key=k + "attivo")
         if nuovo["attivo"]:
             if cap.get("giorni"):
                 pred = list(_AVS_GIORNI_PRED.get(sez, (7, 1, 0)))
@@ -216,7 +285,7 @@ def _avs_corpo(sez, etichetta):
                         if st.checkbox(nome + ("" if ha else " — manca il recapito"), value=cod in base, key=k + "c_" + cod):
                             scelti.append(cod)
                     if any(not str(d.get(dict((a, f) for a, _n, f in _AVS_CANALI)[x]) or "").strip() for x in scelti):
-                        st.warning("Per i canali senza recapito scrivilo in 🩺 Salute → Scegli come ricevere gli avvisi: finché manca, quel canale non parte.")
+                        st.warning("Per i canali senza recapito scrivilo qui sotto in «📇 I miei recapiti»: finché manca, quel canale non parte.")
                     if not scelti:
                         st.caption("Nessun canale spuntato: gli avvisi li vedi solo nell'app.")
                     nuovo["canali"] = scelti
@@ -229,6 +298,8 @@ def _avs_corpo(sez, etichetta):
                                               format_func=lambda x: _AVS_SUONI[x], key=k + "suono")
             elif cap.get("invio"):
                 st.caption("🔊 Il suono dell'avviso c'è nella Dispensa; qui il telefono usa il suono delle notifiche di Telegram, WhatsApp, email o SMS.")
+    if cap.get("invio"):
+        _avs_recapiti(d, k)
     nuovo["calendario"] = st.toggle("Vedi questi avvisi anche nel calendario (Google Calendar)", value=bool(c.get("calendario")), key=k + "cal")
     if nuovo["calendario"]:
         try:
@@ -246,7 +317,11 @@ def _avs_corpo(sez, etichetta):
     if a.button("💾 Salva", type="primary", key=k + "salva", width="stretch"):
         try:
             pulito = {x: y for x, y in nuovo.items() if y is not None}
-            salva_file(percorso_mio(), lambda dd: dd.setdefault("avvisi_sezioni", {}).__setitem__(sez, pulito), "Avvisi della sezione")
+            def _fn(dd, pulito=pulito):
+                dd.setdefault("avvisi_sezioni", {})[sez] = pulito
+                if sez == "casa" and "attivo" in pulito:                        # un solo interruttore: vale anche per «🏡 Avvisami anche di Casa» di Salute
+                    dd["avvisi_casa"] = bool(pulito["attivo"])
+            salva_file(percorso_mio(), _fn, "Avvisi della sezione")
             st.session_state["avs_ok"] = "Salvato ✅"
         except Exception as e:
             st.error(f"Non sono riuscito a salvare: {e}")
