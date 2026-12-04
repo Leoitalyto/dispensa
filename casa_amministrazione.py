@@ -485,8 +485,12 @@ def ca_amm_tab(c):
     st.subheader("🏢 Amministrazione della casa")
     st.caption("Spese condominiali e rate, dati dell'amministratore, professionisti da chiamare e raccolta differenziata: tutto in un posto, **separato per ogni casa**.")
     n = _amm_scadenze_vicine(c)
+    if "vg_colori" in globals():                                  # 🎨 vetro 3D (stessi colori di prima)
+        st.markdown("<style>" + vg_colori({"amm_b_dati": ("#42a5f5", "#0d47a1"), "amm_b_spese": ("#66bb6a", "#1b5e20"), "amm_b_contatti": ("#ffb74d", "#e65100"),
+                                           "amm_b_raccolta": ("#ba68c8", "#4a148c"), "amm_b_ingombranti": ("#90a4ae", "#37474f")}) + "</style>", unsafe_allow_html=True)
     with st.container(key="amm_hub"):
-        for chiave, et in (("dati", "🏢 Dati amministrazione"), ("spese", "💶 Spese e scadenze" + (f" 🔔{n}" if n else "")), ("contatti", "🛠️ Contatti e interventi"),
+        numero = vg_numero(n) if "vg_numero" in globals() else (f" 🔔{n}" if n else "")
+        for chiave, et in (("dati", "🏢 Dati amministrazione"), ("spese", "💶 Spese e scadenze" + numero), ("contatti", "🛠️ Contatti e interventi"),
                            ("raccolta", "♻️ Raccolta differenziata"), ("ingombranti", "🛋️ Ritiro ingombranti")):
             if st.button(et, key="amm_b_" + chiave, width="stretch"):
                 st.session_state["amm_vista"] = chiave

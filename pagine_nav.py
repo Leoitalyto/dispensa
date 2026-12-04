@@ -59,6 +59,8 @@ def _pn_css(corrente, lampeggiano=()):
     for sez, _, c1, c2 in _PN_VOCI:
         r.append(f".st-key-navp_{sez} button,.st-key-navpa_{sez} button{{background:linear-gradient(135deg,{c1} 0%,{c2} 100%) !important}}")
         r.append(f".st-key-navpa_{sez} button{{outline:3px solid #fff !important;outline-offset:-5px;box-shadow:0 0 0 3px {c2},0 5px 0 rgba(0,0,0,.3) !important}}")
+    if "vg_colori" in globals():                                     # 🎨 vetro 3D: ogni bottone col colore della sua sezione
+        r.append(vg_colori({("navpa_" if s_ == corrente else "navp_") + s_: (a_, b_) for s_, _e, a_, b_ in _PN_VOCI}))
     r.append("@keyframes pn-lampeggia{0%,100%{filter:brightness(1);box-shadow:0 4px 0 rgba(0,0,0,.25),0 0 0 0 rgba(255,235,59,0)}"
              "50%{filter:brightness(1.3);box-shadow:0 4px 0 rgba(0,0,0,.25),0 0 16px 7px rgba(255,235,59,.95)}}")
     for sez in lampeggiano:                                         # le sezioni con cose in scadenza lampeggiano, appena si apre la pagina
@@ -207,7 +209,8 @@ def nav_pagine(corrente):
                 continue
             attiva = sez == corrente
             n = len(sc.get(sez, []))
-            st.button((("● " if attiva else "") + etichetta) + (f" 🔔{n}" if n else ""), key=("navpa_" if attiva else "navp_") + sez, width="stretch",
+            numero = vg_numero(n) if "vg_numero" in globals() else (f" 🔔{n}" if n else "")      # il numero diventa il pallino luminoso
+            st.button((("● " if attiva else "") + etichetta) + numero, key=("navpa_" if attiva else "navp_") + sez, width="stretch",
                       on_click=(None if attiva else nav_vai), args=(None if attiva else (sez,)))
     if "avs_bottone" in globals():                                     # 🔔 il campanellino degli avvisi di questa sezione
         try:
