@@ -2225,7 +2225,7 @@ if "_vm_riepilogo" in globals() and "_ss_riep_prima" not in globals():
                 with st.container(key="vm_riga_ss"):
                     c_ss, c_pk = st.columns(2, gap="small")
                     with c_ss:
-                        st.button("🛒 Spesa Smart" + (f" 🔔{n}" if n else ""), key="vm_ss", on_click=vm_apri, args=("spesa_smart",), width="stretch")
+                        st.button("🛒 Spesa Smart" + (vg_numero(n) if "vg_numero" in globals() else (f" 🔔{n}" if n else "")), key="vm_ss", on_click=vm_apri, args=("spesa_smart",), width="stretch")
                     with c_pk:
                         try:
                             et_pk = pk_etichetta_home()
