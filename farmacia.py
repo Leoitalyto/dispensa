@@ -2960,6 +2960,38 @@ def _fa_dott_docs(f, pid, tutte=False):
     return [r[1:] for r in out]
 
 
+@st.cache_resource
+def _fa_bozze_server():
+    """Le bozze dei messaggi al medico (testo, oggetto, documenti scelti, file del telefono), tenute sul SERVER: se il telefono ricarica
+    la pagina mentre scegli i file (succede con la galleria o la fotocamera), al ritorno ritrovi tutto. Durano 6 ore, si cancellano dopo l'invio."""
+    return {}
+
+
+def _fa_dott_bozza(pid, crea=False):
+    try:
+        uid = str((st.session_state.get("sess") or {}).get("uid") or "")
+    except Exception:
+        uid = ""
+    if not uid:
+        return {} if not crea else {"tenuti": []}
+    tutte = _fa_bozze_server()
+    import time as _t_bz
+    for k_, v_ in list(tutte.items()):
+        if _t_bz.time() - v_.get("il", 0) > 6 * 3600:
+            tutte.pop(k_, None)
+    b = tutte.get((uid, str(pid)))
+    if b is None and crea:
+        b = tutte[(uid, str(pid))] = {"tenuti": [], "il": _t_bz.time()}
+    if b is not None:
+        b["il"] = _t_bz.time()
+    return b if b is not None else {}
+
+
+def _fa_dott_bozza_piena(pid):
+    b = _fa_dott_bozza(pid)
+    return bool(b.get("tenuti") or (b.get("msg") or "").strip() or b.get("docs"))
+
+
 def _fa_dott_alleggerisci(nome, mime, dati):
     """Le foto del telefono (spesso 4–10 MB) diventano JPEG di al massimo 2000 pixel: leggibili per il medico, leggere per email e pagina.
     I PDF e gli altri file restano come sono. Se la foto non si apre, resta com'è."""
@@ -2989,7 +3021,20 @@ def _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f):
     if st.session_state.pop(k + "svuota", False):                   # messaggio appena inviato: si riparte puliti
         for _c in ("msg", "docs", "ogg", "cond"):
             st.session_state.pop(k + _c, None)
-    oggetto = st.text_input("Oggetto", value="Richiesta", key=k + "ogg")
+    bozza = _fa_dott_bozza(pid, crea=True)
+    ripresa = False
+    if k + "tenuti" not in st.session_state:                          # pagina ripartita (o appena aperta): si riprende la bozza del server
+        st.session_state[k + "tenuti"] = bozza.setdefault("tenuti", [])
+        for _c in ("msg", "ogg"):
+            if bozza.get(_c) and k + _c not in st.session_state:
+                st.session_state[k + _c] = bozza[_c]
+        ripresa = _fa_dott_bozza_piena(pid)
+    bozza["tenuti"] = st.session_state[k + "tenuti"]                  # stessa lista: ogni file aggiunto o tolto è già nella bozza
+    if ripresa:
+        st.info("↩️ Ho ripreso il messaggio che stavi preparando (la pagina si era ricaricata): controlla e invia.")
+    if k + "ogg" not in st.session_state:
+        st.session_state[k + "ogg"] = "Richiesta"
+    oggetto = st.text_input("Oggetto", key=k + "ogg")
     testo = st.text_area("Messaggio", key=k + "msg", placeholder="Scrivi qui il tuo messaggio…")
     firma = st.checkbox("Aggiungi in fondo il mio nome e la mia email per la risposta", value=True, key=k + "firma")
     corpo = testo
@@ -3003,7 +3048,7 @@ def _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f):
     # ---- 📎 allegati
     st.markdown("**📎 Allegati** (facoltativi)")
     # i file scelti dal telefono si TENGONO subito da parte (foto ridotte): il caricatore torna vuoto e leggero, l'elenco qui sotto mostra cosa c'è
-    tenuti = st.session_state.setdefault(k + "tenuti", [])
+    tenuti = st.session_state[k + "tenuti"]
     n_up = st.session_state.get(k + "nup", 0)
     caricati = st.file_uploader("📱 Dal telefono: foto, PDF o altri file (puoi anche scattare una foto)", accept_multiple_files=True, key=f"{k}file{n_up}")
     if caricati:
@@ -3028,10 +3073,13 @@ def _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f):
     scelti_doc = []
     if docs:
         etich = {c: e_ for c, e_, _r in docs}
+        if k + "docs" not in st.session_state and bozza.get("docs"):
+            st.session_state[k + "docs"] = [c for c in bozza["docs"] if c in etich]
         scelti_doc = st.multiselect("🗂️ Dai documenti sanitari (tocca e scrivi per cercare)", list(etich), format_func=lambda c: etich[c], key=k + "docs",
                                     placeholder="Scegli uno o più documenti…")
     else:
         st.caption("🗂️ Nei documenti sanitari " + ("di nessuno" if tutte else "di questa persona") + " non ci sono ancora file da allegare.")
+    bozza.update(msg=testo, ogg=oggetto, docs=list(scelti_doc))
     allegati = list(tenuti)
     refs_scelti = [r for c, _e, rr in docs if c in scelti_doc for r in rr]
     mancano = 0
@@ -3088,6 +3136,7 @@ def _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f):
                         pass
                     st.session_state[k + "tenuti"] = []
                     st.session_state[k + "svuota"] = True
+                    bozza.clear()
                     st.session_state[k + "esito"] = (f"✅ Inviato a {d['email']}" + (f" con {len(allegati)} allegati" if allegati else "") + ". "
                                                      + (f"La risposta arriverà a {mia_email_pred}." if mia_email_pred else ""))
                     st.rerun()
@@ -3191,7 +3240,8 @@ def _fa_modulo_dottore(pid):
             _kd = "fa_dott_" + re.sub(r"\W+", "_", str(pid))
             _ss = st.session_state
             _in_corso = bool(_ss.get(_kd + "msg") or _ss.get(_kd + "tenuti") or _ss.get(_kd + "docs") or _ss.get(_kd + "tutte")
-                             or _ss.get(_kd + "ogg", "Richiesta") != "Richiesta" or _ss.get(_kd + "esito"))      # messaggio iniziato o allegati scelti: il riquadro resta aperto
+                             or _ss.get(_kd + "ogg", "Richiesta") != "Richiesta" or _ss.get(_kd + "esito")
+                             or _fa_dott_bozza_piena(pid))      # messaggio iniziato o allegati scelti: il riquadro resta aperto
             with st.expander("✉️ Scrivi un messaggio " + ("alla dottoressa" if femmina else "al dottore"), _aperta=_in_corso):
                 _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f)
 

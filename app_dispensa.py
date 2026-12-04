@@ -559,7 +559,7 @@ _SEZ_VALIDE = {"spesa_smart", "scadenziario", "salute", "documenti", "archivio",
 #   (prima l'indirizzo cambiava anche ogni 3 minuti e a ogni giro, e il tasto Indietro sembrava non fare niente).
 # • Se il telefono «stacca» l'app (fotocamera, file, WhatsApp, schermo spento) e la pagina riparte, si torna nella stessa pagina e voce.
 _NAV_CHIAVI = ("vm_home", "farmacia_aperta", "sezione_home", "lv_sezione", "au_vista", "au_sezione", "au_sel", "au_pannello", "an_sezione", "dg_vista", "amm_vista",
-               "ch_vista", "ss_vista", "sc_sez", "sz_mod", "ca_pers_sel", "ca_casa_sel", "sp_modulo", "doc_modulo", "pc_aperto", "fa_profilo_ric")
+               "ch_vista", "ss_vista", "sc_sez", "sz_mod", "ca_pers_sel", "ca_casa_sel", "sp_modulo", "doc_modulo", "pc_aperto", "fa_profilo_ric", "fa_modulo_dottore")
 
 
 def _nav_codifica(ss_):
