@@ -195,8 +195,9 @@ def inv_indirizzi(testo):
     return ok, [x for x in parti if x not in ok]
 
 
-def inv_invia_email(destinatari, oggetto, testo, allegati):
-    """Manda l'email con gli allegati. allegati = [(nome, mime, byte)]. Ritorna (True, '') oppure (False, motivo)."""
+def inv_invia_email(destinatari, oggetto, testo, allegati, rispondi_a="", copia_a=None, piede=None):
+    """Manda l'email con gli allegati. allegati = [(nome, mime, byte)]. rispondi_a = dove arriva la risposta; copia_a = indirizzi in copia.
+    piede = la riga in fondo (None: quella di sempre). Ritorna (True, '') oppure (False, motivo)."""
     utente, password = inv_segreto("EMAIL_USER"), inv_segreto("EMAIL_PASSWORD").replace(" ", "")      # Google mostra il codice a gruppi di 4: gli spazi non servono
     if not (utente and password):
         return False, "mancano EMAIL_USER o EMAIL_PASSWORD nei Secrets"
@@ -204,7 +205,12 @@ def inv_invia_email(destinatari, oggetto, testo, allegati):
         return False, "gli allegati sono troppo grandi per una email: scegline meno"
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = utente, ", ".join(destinatari), oggetto
-    msg.set_content(testo + "\n\n—\nInviato dall'app «VitaMemo». Contiene dati personali: non inoltrarlo a chi non deve vederlo.")
+    if rispondi_a and rispondi_a.strip().lower() != utente.lower():
+        msg["Reply-To"] = rispondi_a.strip()
+    copia_a = [x for x in (copia_a or []) if x and x.lower() not in {y.lower() for y in destinatari}]
+    if copia_a:
+        msg["Cc"] = ", ".join(copia_a)
+    msg.set_content(testo + ("\n\n—\nInviato dall'app «VitaMemo». Contiene dati personali: non inoltrarlo a chi non deve vederlo." if piede is None else piede))
     for nome, mime, dati in allegati:
         tipo, sotto = (mime or "application/octet-stream").split("/", 1)
         msg.add_attachment(dati, maintype=tipo, subtype=sotto, filename=nome)

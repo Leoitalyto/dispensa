@@ -2932,6 +2932,146 @@ def _fa_tel(numero):
     return re.sub(r"[^\d+]", "", numero or "")
 
 
+_FA_DOTT_GRUPPI = (("docsan", "🗂️"), ("prescrizioni", "📝"), ("visite", "🩺"), ("esenzioni", "🪪"), ("vaccinazioni", "💉"), ("fascicolo", "📎"))
+
+
+def _fa_dott_docs(f, pid, tutte=False):
+    """I documenti sanitari che hanno file (foto, PDF), da allegare al messaggio per il medico: [(chiave, etichetta, riferimenti ai file)], i più recenti prima."""
+    out = []
+    for p_ in (f.get("profili") or []):
+        if not tutte and p_.get("id") != pid:
+            continue
+        for gr, em in _FA_DOTT_GRUPPI:
+            for x in (p_.get(gr) or []):
+                if not isinstance(x, dict):
+                    continue
+                refs = _stt_files(x) if "_stt_files" in globals() else [a_ for a_ in (x.get("allegati") or []) if isinstance(a_, dict) and a_.get("id")]
+                if not refs:
+                    continue
+                try:
+                    tit = sp_titolo_doc(x) if gr == "docsan" and "sp_titolo_doc" in globals() else ""
+                except Exception:
+                    tit = ""
+                tit = tit or " · ".join(str(v) for v in (x.get("tipo"), x.get("esame") or x.get("nome") or x.get("titolo") or x.get("farmaco"), x.get("data")) if v) or "Documento"
+                chi = f" ({p_.get('nome', '')})" if tutte and p_.get("id") != pid else ""
+                data = str(x.get("data") or x.get("data_referto") or x.get("il") or "")
+                out.append((data, f"{gr}:{p_.get('id')}:{x.get('id') or len(out)}", f"{em} {tit}{chi} · {len(refs)} file", refs))
+    out.sort(key=lambda r: r[0], reverse=True)
+    return [r[1:] for r in out]
+
+
+def _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f):
+    """✉️ Messaggio al medico CON ALLEGATI: dal telefono e dai documenti sanitari. Si invia dall'app (con la risposta che torna a me) o con Gmail del telefono."""
+    k = "fa_dott_" + re.sub(r"\W+", "_", str(pid))
+    oggetto = st.text_input("Oggetto", value="Richiesta", key=k + "ogg")
+    testo = st.text_area("Messaggio", key=k + "msg", placeholder="Scrivi qui il tuo messaggio…")
+    firma = st.checkbox("Aggiungi in fondo il mio nome e la mia email per la risposta", value=True, key=k + "firma")
+    corpo = testo
+    if firma:
+        corpo += f"\n\n--\n{mio_nome}"
+        if profilo.get("nome") and profilo["nome"] != mio_nome:
+            corpo += f"\nPaziente: {profilo['nome']}"
+        if mia_email_pred:
+            corpo += f"\nPer rispondermi: {mia_email_pred}"
+
+    # ---- 📎 allegati
+    st.markdown("**📎 Allegati** (facoltativi)")
+    caricati = st.file_uploader("📱 Dal telefono: foto, PDF o altri file (puoi anche scattare una foto)", accept_multiple_files=True, key=k + "file")
+    tutte = st.checkbox("Mostra anche i documenti delle altre persone", key=k + "tutte")
+    docs = _fa_dott_docs(f, pid, tutte)
+    scelti_doc = []
+    if docs:
+        etich = {c: e_ for c, e_, _r in docs}
+        scelti_doc = st.multiselect("🗂️ Dai documenti sanitari (tocca e scrivi per cercare)", list(etich), format_func=lambda c: etich[c], key=k + "docs",
+                                    placeholder="Scegli uno o più documenti…")
+    else:
+        st.caption("🗂️ Nei documenti sanitari " + ("di nessuno" if tutte else "di questa persona") + " non ci sono ancora file da allegare.")
+    allegati = []
+    for u in (caricati or []):
+        try:
+            allegati.append((u.name, u.type or (inv_mime(u.name) if "inv_mime" in globals() else "application/octet-stream"), u.getvalue()))
+        except Exception:
+            pass
+    refs_scelti = [r for c, _e, rr in docs if c in scelti_doc for r in rr]
+    mancano = 0
+    if refs_scelti:
+        with st.spinner("Preparo i file dei documenti…"):
+            da_doc = _fa_inv_allegati(refs_scelti)
+        mancano = len(refs_scelti) - len(da_doc)
+        allegati += da_doc
+    try:
+        allegati, _doppi = _inv_senza_doppioni(allegati)
+        allegati = _inv_nomi_unici(_inv_converti_immagini(allegati))
+    except Exception:
+        pass
+    peso = sum(len(a_[2]) for a_ in allegati)
+    troppo = peso > 18 * 1024 * 1024
+    if allegati:
+        st.markdown("<div style='font-size:.9rem;line-height:1.6'>" + "<br>".join(f"📎 {html.escape(n)} · {max(1, len(b_) // 1024)} KB" for n, _m, b_ in allegati)
+                    + f"<br><b>Totale: {peso / 1048576:.1f} MB</b></div>", unsafe_allow_html=True)
+        if mancano > 0:
+            st.caption(f"⚠️ {mancano} file dei documenti non si sono caricati: riprova fra poco.")
+        if troppo:
+            st.warning("Gli allegati sono troppo pesanti per una email (massimo circa 18 MB): togline qualcuno.")
+
+    # ---- invio
+    st.markdown("**📤 Invia**")
+    if st.session_state.get(k + "esito"):
+        st.success(st.session_state.pop(k + "esito"))
+    pronta = "inv_email_pronta" in globals() and inv_email_pronta()
+    if pronta:
+        copia = st.checkbox("Mandane una copia anche a me" + (f" ({mia_email_pred})" if mia_email_pred else ""), value=bool(mia_email_pred), key=k + "copia",
+                            disabled=not mia_email_pred)
+        if st.button("✉️ Invia ora" + (f" con {len(allegati)} allegat{'o' if len(allegati) == 1 else 'i'}" if allegati else ""), key=k + "invia", type="primary",
+                     width="stretch", disabled=troppo):
+            if not testo.strip() and not allegati:
+                st.error("Scrivi il messaggio o aggiungi almeno un allegato.")
+            elif st.session_state.get("inv_n_email", 0) >= 20:
+                st.error("Hai già mandato molte email in questa sessione: riapri l'app per continuare.")
+            else:
+                with st.spinner("Invio in corso…"):
+                    esito, motivo = inv_invia_email([d["email"]], oggetto.strip() or "Richiesta", corpo, allegati, rispondi_a=mia_email_pred,
+                                                    copia_a=[mia_email_pred] if copia and mia_email_pred else None, piede="")
+                if esito:
+                    st.session_state["inv_n_email"] = st.session_state.get("inv_n_email", 0) + 1
+                    try:
+                        voce = {"il": adesso().strftime("%Y-%m-%d %H:%M"), "oggetto": oggetto.strip(), "testo": testo.strip()[:500],
+                                "allegati": [n for n, _m, _b in allegati]}
+                        def _m(dd, pid=pid, voce=voce):
+                            for p_ in (dd.get("farmacia") or {}).get("profili") or []:
+                                if p_.get("id") == pid:
+                                    p_.setdefault("dottore", {}).setdefault("messaggi_inviati", []).insert(0, voce)
+                                    del p_["dottore"]["messaggi_inviati"][30:]
+                        salva(_m, "Salute: messaggio al medico inviato")
+                    except Exception:
+                        pass
+                    st.session_state[k + "esito"] = (f"✅ Inviato a {d['email']}" + (f" con {len(allegati)} allegati" if allegati else "") + ". "
+                                                     + (f"La risposta arriverà a {mia_email_pred}." if mia_email_pred else ""))
+                    st.rerun()
+                else:
+                    st.error("Non sono riuscito a inviarlo: " + motivo + ". Prova con «Invia con Gmail del telefono» qui sotto.")
+        st.caption("Parte direttamente dall'app" + (f"; quando " + ("la dottoressa" if femmina else "il dottore") + f" risponde, la risposta arriva a **{mia_email_pred}**." if mia_email_pred else "."))
+    if allegati and "inv_registra_condivisione" in globals():
+        with st.container(border=True):
+            st.markdown("**📲 " + ("Oppure con" if pronta else "Con") + " Gmail del telefono**")
+            st.caption(f"Si apre la finestra **Condividi**: scegli **Gmail**. I file sono già allegati, oggetto e testo già scritti. "
+                       f"In Gmail scrivi nel campo **A**: **{d['email']}** e tocca Invia.")
+            inv_registra_condivisione(k + "share", oggetto.strip() or "Richiesta", corpo, allegati)
+            with st.container(key=f"invio_share_{k}share"):
+                st.button("📤 Apri Condividi e scegli Gmail", key=f"invio_btn_share_{k}share", type="secondary" if pronta else "primary", width="stretch", disabled=troppo)
+            st.markdown("<div class='inv-diag' style='font-size:.82rem;margin:2px 0 6px'></div>", unsafe_allow_html=True)
+    if not allegati:
+        st.link_button("📧 " + ("Oppure apri" if pronta else "Apri") + " la mia posta (solo testo)", f"mailto:{d['email']}?subject={_up.quote(oggetto)}&body={_up.quote(corpo)}",
+                       type="secondary" if pronta else "primary", width="stretch")
+        st.caption("Si apre la tua app di posta con il messaggio già pronto: tocca Invia. Per mandare anche dei file, aggiungili qui sopra in «📎 Allegati».")
+    inviati = d.get("messaggi_inviati") or []
+    if inviati:
+        with st.popover(f"📜 Messaggi inviati dall'app ({len(inviati)})", width="stretch"):
+            for v in inviati[:15]:
+                st.markdown(f"**{html.escape(v.get('il', ''))}** · {html.escape(v.get('oggetto', ''))}" + (f"<br><span style='font-size:.85rem'>📎 {html.escape(', '.join(v.get('allegati') or []))}</span>" if v.get("allegati") else ""),
+                            unsafe_allow_html=True)
+
+
 def _fa_modulo_dottore(pid):
     _fa_ctx("farmacia:dottore")
     f = _fa_dati()
@@ -3000,20 +3140,12 @@ def _fa_modulo_dottore(pid):
         cc_pulsanti(_bt, "fa_dott_bt_" + pid)
 
         if d.get("email"):
-            with st.expander("✉️ Scrivi un messaggio " + ("alla dottoressa" if femmina else "al dottore")):
-                oggetto = st.text_input("Oggetto", value="Richiesta", key="fa_dott_ogg_" + pid)
-                testo = st.text_area("Messaggio", key="fa_dott_msg_" + pid, placeholder="Scrivi qui il tuo messaggio…")
-                firma = st.checkbox("Aggiungi in fondo il mio nome e la mia email per la risposta", value=True, key="fa_dott_firma_" + pid)
-                corpo = testo
-                if firma:
-                    corpo += f"\n\n--\n{mio_nome}"
-                    if profilo.get("nome") and profilo["nome"] != mio_nome:
-                        corpo += f"\nPaziente: {profilo['nome']}"
-                    if mia_email_pred:
-                        corpo += f"\nPer rispondermi: {mia_email_pred}"
-                st.link_button("📧 Apri la posta e invia", f"mailto:{d['email']}?subject={_up.quote(oggetto)}&body={_up.quote(corpo)}",
-                               type="primary", width="stretch")
-                st.caption("Si apre la tua app di posta con il messaggio già pronto: tocca Invia. Il medico risponde al tuo indirizzo.")
+            _kd = "fa_dott_" + re.sub(r"\W+", "_", str(pid))
+            _ss = st.session_state
+            _in_corso = bool(_ss.get(_kd + "msg") or _ss.get(_kd + "file") or _ss.get(_kd + "docs") or _ss.get(_kd + "tutte")
+                             or _ss.get(_kd + "ogg", "Richiesta") != "Richiesta" or _ss.get(_kd + "esito"))      # messaggio iniziato o allegati scelti: il riquadro resta aperto
+            with st.expander("✉️ Scrivi un messaggio " + ("alla dottoressa" if femmina else "al dottore"), _aperta=_in_corso):
+                _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f)
 
         if fasce_d:
             st.markdown("**🕘 Orari di ricevimento**")
