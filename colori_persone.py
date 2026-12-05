@@ -31,7 +31,7 @@ def _cp_css():
     return "\n".join(out)
 
 
-CP_CSS = "\n/* ===== colori delle persone (blu elettrico, fucsia…) ===== */\n" + _cp_css() + "\n"
+CPP_CSS = "\n/* ===== colori delle persone (blu elettrico, fucsia…) ===== */\n" + _cp_css() + "\n"
 
 _CP_JS = r"""(function(){var w=window,d=w.document;
 if(!d.getElementById('vm-pers-css')){var st_=d.createElement('style');st_.id='vm-pers-css';st_.textContent=w.__vmPersCss||'';d.head.appendChild(st_);}
@@ -56,7 +56,7 @@ if(!w.__vmPersOss){w.__vmPersOss=1;
 })();"""
 
 if "CSS" in globals():
-    CSS = CSS.replace("</style>", CP_CSS + "\n</style>")
+    CSS = CSS.replace("</style>", CPP_CSS + "\n</style>")
 
 
 def cp_nomi():
@@ -74,7 +74,7 @@ def cp_inietta():
         if len(nomi) < 2 or st.session_state.get("_inj_cp") == firma or "_inietta" not in globals():
             return
         st.session_state["_inj_cp"] = firma
-        _inietta("window.__vmPersone=" + firma + ";window.__vmPersCss=" + _cp_json.dumps(CP_CSS) + ";" + _CP_JS + "for(var _i=0;_i<4;_i++)window.setTimeout(function(){document.querySelectorAll('[data-vmp],button,label').forEach(function(e){e.__vmpT=null;});window.__vmPersScan();},_i*400);")
+        _inietta("window.__vmPersone=" + firma + ";window.__vmPersCss=" + _cp_json.dumps(CPP_CSS) + ";" + _CP_JS + "for(var _i=0;_i<4;_i++)window.setTimeout(function(){document.querySelectorAll('[data-vmp],button,label').forEach(function(e){e.__vmpT=null;});window.__vmPersScan();},_i*400);")
     except Exception:
         pass
 
