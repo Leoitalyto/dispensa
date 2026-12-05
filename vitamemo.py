@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""VITAMEMO — il nome nuovo dell'app e la SCHERMATA INIZIALE con i dieci pulsanti luminosi.
+"""VITAMEMO — il nome nuovo dell'app e la SCHERMATA INIZIALE con i dodici pulsanti luminosi.
 
 Che cosa fa (senza rifare niente di ciò che esiste):
- 1. vm_schermata_home(): la schermata iniziale è l'immagine «VitaMemo — Il tuo mondo, in ordine.» con dieci zone cliccabili
-    (Dispensa, Salute, I miei documenti, Archivio, Casa, Lavoro, Auto, Animali, Chat, Utilità). Ogni zona porta alla sua sezione
+ 1. vm_schermata_home(): la schermata iniziale è l'immagine «VitaMemo — Il tuo mondo, in ordine.» con dodici zone cliccabili
+    (Dispensa, Salute, Spesa Smart, I miei documenti, Archivio, Casa, Lavoro, Auto, Animali, Chat, Scadenziario, Utilità). Ogni zona porta alla sua sezione
     con lo stesso comando dei bottoni colorati (nav_vai). I numeri degli avvisi sono quelli di sempre (pn_scadenze: scadenze,
     richiami, messaggi nuovi…) ma in NEON FLUORESCENTE, e la sezione che ha avvisi PULSA di luce.
     Le sezioni che la persona non può usare restano spente, con il lucchetto.
@@ -27,12 +27,13 @@ VM_NEON = "#ccff00"                       # il colore fluorescente dei numeri e 
 VM_RIPRESA_MIN = 3 * 60                       # entro quanti minuti, se la pagina riparte da sola, si torna nella sezione in cui si era
 _VM_LARG, _VM_ALT = 720, 1280             # misure dell'immagine: le zone qui sotto sono in questi pixel
 # sezione, nome letto dallo schermo, x0, y0, x1, y1
-VM_ZONE = [
-    ("dispensa", "Dispensa", 52, 294, 344, 481), ("salute", "Salute", 374, 294, 667, 481),
-    ("documenti", "I miei documenti", 52, 503, 344, 693), ("archivio", "Archivio", 374, 503, 667, 693),
-    ("casa", "Casa", 52, 713, 344, 887), ("lavoro", "Lavoro", 374, 713, 667, 887),
-    ("auto", "Auto", 52, 903, 344, 1060), ("animali", "Animali", 374, 903, 667, 1060),
-    ("chat", "Chat", 52, 1075, 344, 1233), ("utilita", "Utilità", 374, 1075, 667, 1233),
+VM_ZONE = [                               # 12 pulsanti dell'immagine (dal 05/12/2026: anche Spesa Smart e Scadenziario)
+    ("dispensa", "Dispensa", 52, 293, 343, 449), ("salute", "Salute", 375, 293, 668, 449),
+    ("spesa_smart", "Spesa Smart", 52, 467, 343, 614), ("documenti", "I miei documenti", 375, 467, 668, 614),
+    ("archivio", "Archivio", 52, 632, 343, 782), ("casa", "Casa", 375, 632, 668, 782),
+    ("lavoro", "Lavoro", 52, 798, 343, 937), ("auto", "Auto", 375, 798, 668, 937),
+    ("animali", "Animali", 52, 951, 343, 1083), ("chat", "Chat", 375, 951, 668, 1083),
+    ("scadenziario", "Scadenziario", 52, 1098, 343, 1233), ("utilita", "Utilità", 375, 1098, 668, 1233),
 ]
 _VM_NOMI = {z[0]: z[1] for z in VM_ZONE}
 
@@ -144,7 +145,7 @@ def vm_vai_home():
 
 
 def vm_apri(sezione):
-    """Comando delle dieci zone: apre la sezione (lo stesso comando dei bottoni colorati)."""
+    """Comando delle dodici zone: apre la sezione (lo stesso comando dei bottoni colorati)."""
     if _vm_troppo_presto():                                           # secondo clic di un doppio clic (per esempio su «Home»): non fare niente
         return
     st.session_state["vm_home"] = False
@@ -225,6 +226,9 @@ def _vm_css_home(avvisi, spente):
          ".stApp,[data-testid='stAppViewContainer'],[data-testid='stMain']{background:#04060d !important;background-image:none !important}",
          "[data-testid='stHeader']{background:transparent !important}",
          "[data-testid='stMainBlockContainer']{padding-top:2.6rem !important}",
+         # sopra l'immagine ci sono solo elementi invisibili (stili, script, cornici da 1 px): non lasciano spazi (i messaggi restano visibili)
+         "[data-testid='stMainBlockContainer'] [data-testid='stVerticalBlock']>*:has(~ * .st-key-vm_home):not(:has([data-testid='stAlert'],[data-testid='stAlertContainer']))"
+         "{margin-bottom:-1rem !important}",
          ".st-key-vm_home{position:relative !important;display:block !important;width:100% !important;max-width:460px;margin:0 auto 10px !important;"
          f"aspect-ratio:{_VM_LARG}/{_VM_ALT};container-type:inline-size;border-radius:22px;overflow:hidden;"
          + (f"background:#04060d url('data:image/webp;base64,{img}') center/100% 100% no-repeat;" if img else "background:#04060d;")
@@ -389,14 +393,14 @@ if "_NOMI_SEZIONI" in globals() and "_GUIDE" in globals():
     _GUIDE.setdefault("vitamemo", [
         ("🌐 Cos'è VitaMemo",
          """**VitaMemo** è il nome nuovo dell'app (prima si chiamava «La nostra dispensa»). **Non cambia niente dei tuoi dati**: la password è la stessa, e prodotti, medicinali, documenti, auto, animali e messaggi sono tutti al loro posto.
-VitaMemo tiene in ordine le cose di casa in dieci sezioni: **Dispensa**, **Salute**, **I miei documenti**, **Archivio**, **Casa**, **Lavoro**, **Auto**, **Animali**, **Chat** e **Utilità**.""",
+VitaMemo tiene in ordine le cose di casa in dodici sezioni: **Dispensa**, **Salute**, **Spesa Smart**, **I miei documenti**, **Archivio**, **Casa**, **Lavoro**, **Auto**, **Animali**, **Chat**, **Scadenziario** e **Utilità**.""",
          "vitamemo nome app nuovo cos'è come si chiama la nostra dispensa sezioni"),
         ("🏁 La schermata iniziale",
-         """Quando entri vedi la **schermata iniziale**: il titolo **VitaMemo** e **dieci pulsanti luminosi**, uno per sezione.
+         """Quando entri vedi la **schermata iniziale**: il titolo **VitaMemo**, il mondo che gira e **dodici pulsanti luminosi**, uno per sezione.
 1. **Tocca un pulsante** (per esempio **Salute**): si apre quella sezione.
 2. Sotto i pulsanti leggi **quante cose ci sono da guardare** e in quale sezione.
-3. Più sotto c'è il pulsante rosso **Clicca per informazioni** (questa guida) e, in basso a destra, il **robottino** che ti aiuta.""",
-         "schermata iniziale home inizio pulsanti luminosi dieci sezioni entrare aprire partenza"),
+3. Più sotto c'è il pulsante rosso **Clicca per informazioni** (questa guida) e, in basso a destra, il **robottino** che ti aiuta: se ti copre qualcosa, **tienilo premuto e trascinalo** dove vuoi (resta lì anche nelle altre pagine).""",
+         "schermata iniziale home inizio pulsanti luminosi dodici sezioni spesa smart scadenziario robottino spostare trascinare entrare aprire partenza"),
         ("🔔 I numeri luminosi e la pulsazione",
          """Se su un pulsante compare un **numero giallo-verde fluorescente**, in quella sezione ci sono **cose da guardare**: una scadenza vicina, un richiamo, un messaggio nuovo. Il numero dice **quante**.
 Il pulsante con il numero **pulsa di luce**, così lo noti subito. Toccalo: dentro la sezione trovi il dettaglio. Quando hai sistemato tutto, il numero sparisce e il pulsante smette di pulsare.""",

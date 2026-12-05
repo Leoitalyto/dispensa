@@ -36,7 +36,7 @@ AG_CAPITOLI = [
           "In alto a sinistra c'è una freccia con due punte: apre il menu laterale, dove trovi le tue allergie, la lingua e altre impostazioni.",
      "d": "Prima schermata: scrivi la password e tocca Entra.", "k": "entrare password lingua menu laterale freccia allergie accesso login"},
     {"id": "g_home", "s": "app", "t": "La schermata iniziale e i pulsanti delle sezioni",
-     "x": "Quando entri vedi la schermata iniziale di VitaMemo, con dieci pulsanti luminosi, uno per ogni parte dell'app: Dispensa, Salute, I miei documenti, Archivio, Casa, Lavoro, Auto, Animali, Chat e Utilità. "
+     "x": "Quando entri vedi la schermata iniziale di VitaMemo, con dodici pulsanti luminosi, uno per ogni parte dell'app: Dispensa, Salute, Spesa Smart, I miei documenti, Archivio, Casa, Lavoro, Auto, Animali, Chat, Scadenziario e Utilità. "
           "Tocchi un pulsante ed entri in quella parte. Se su un pulsante compare un numero giallo fluorescente e il pulsante pulsa di luce, lì c'è qualcosa da guardare: una scadenza vicina o un messaggio nuovo. "
           "Dentro ogni pagina, in alto, c'è il pulsante VitaMemo Home per tornare alla schermata iniziale, e sotto i pulsanti colorati per passare da una sezione all'altra. "
           "Trovi sempre anche il pulsante rosso «Clicca per informazioni» con la guida.",

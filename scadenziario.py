@@ -735,9 +735,7 @@ if "_vm_riepilogo" in globals() and "_sz_riep_prima" not in globals():
 
     def _vm_riepilogo(sc):                                           # noqa: F811 — in Home, sotto i pulsanti: 🗓️ Scadenziario (con le cose di oggi e in ritardo)
         try:
-            st.markdown(_SZ_CSS, unsafe_allow_html=True)
-            n = len((sc.get("scadenziario") if isinstance(sc, dict) else None) or pn_scadenze().get("scadenziario") or [])
-            st.button("🗓️ Scadenziario" + (f" · 🔔 {n} da guardare" if n else ""), key="vm_sz", on_click=vm_apri, args=("scadenziario",))
+            st.markdown(_SZ_CSS, unsafe_allow_html=True)           # 🗓️ Scadenziario ora è un pulsante dell'immagine della Home (col suo numero)
         except Exception:
             pass
         return _sz_riep_prima({k: v for k, v in sc.items() if k != "scadenziario"} if isinstance(sc, dict) else sc)
