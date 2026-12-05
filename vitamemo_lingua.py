@@ -116,14 +116,14 @@ if "_vm_img" in globals() and "_vmi_img_prima" not in globals():
                 return d
         return _vmi_img_prima(nome)
 
-_VMI_SEZ = {
-    "en": dict(dispensa="Pantry", salute="Health", documenti="My documents", archivio="Archive", casa="Home", lavoro="Work", auto="Car", animali="Animals", chat="Chat", utilita="Utilities"),
-    "es": dict(dispensa="Despensa", salute="Salud", documenti="Mis documentos", archivio="Archivo", casa="Casa", lavoro="Trabajo", auto="Auto", animali="Animales", chat="Chat", utilita="Utilidades"),
-    "fr": dict(dispensa="Garde-manger", salute="Santé", documenti="Mes documents", archivio="Archives", casa="Maison", lavoro="Travail", auto="Voiture", animali="Animaux", chat="Chat", utilita="Utilitaires"),
-    "de": dict(dispensa="Vorrat", salute="Gesundheit", documenti="Meine Dokumente", archivio="Archiv", casa="Zuhause", lavoro="Arbeit", auto="Auto", animali="Tiere", chat="Chat", utilita="Nützliches"),
-    "pt": dict(dispensa="Despensa", salute="Saúde", documenti="Meus documentos", archivio="Arquivo", casa="Casa", lavoro="Trabalho", auto="Carro", animali="Animais", chat="Chat", utilita="Utilitários"),
-    "ro": dict(dispensa="Cămară", salute="Sănătate", documenti="Documentele mele", archivio="Arhivă", casa="Casă", lavoro="Muncă", auto="Mașină", animali="Animale", chat="Chat", utilita="Utilități"),
-    "ar": dict(dispensa="المخزن", salute="الصحة", documenti="مستنداتي", archivio="الأرشيف", casa="المنزل", lavoro="العمل", auto="السيارة", animali="الحيوانات", chat="الدردشة", utilita="الأدوات"),
+_VMI_SEZ = {                                                          # i nomi scritti sulle immagini della Home (letti dallo schermo)
+    "en": dict(dispensa="Pantry", salute="Health", spesa_smart="Smart Shopping", documenti="My Documents", archivio="Archive", casa="Home", lavoro="Work", auto="Car", animali="Pets", chat="Chat", scadenziario="Deadlines", utilita="Utilities"),
+    "es": dict(dispensa="Despensa", salute="Salud", spesa_smart="Compra Inteligente", documenti="Mis documentos", archivio="Archivos", casa="Casa", lavoro="Trabajo", auto="Auto", animali="Mascotas", chat="Chat", scadenziario="Vencimientos", utilita="Utilidades"),
+    "fr": dict(dispensa="Garde-manger", salute="Santé", spesa_smart="Achats Malin", documenti="Mes documents", archivio="Archives", casa="Maison", lavoro="Travail", auto="Auto", animali="Animaux", chat="Discussion", scadenziario="Échéances", utilita="Utilitaires"),
+    "de": dict(dispensa="Vorratskammer", salute="Gesundheit", spesa_smart="Einkauf", documenti="Meine Dokumente", archivio="Archiv", casa="Zuhause", lavoro="Arbeit", auto="Auto", animali="Haustiere", chat="Chat", scadenziario="Fristen", utilita="Werkzeuge"),
+    "pt": dict(dispensa="Despensa", salute="Saúde", spesa_smart="Compras", documenti="Meus Documentos", archivio="Arquivos", casa="Casa", lavoro="Trabalho", auto="Carro", animali="Animais", chat="Chat", scadenziario="Prazos", utilita="Ferramentas"),
+    "ro": dict(dispensa="Cămară", salute="Sănătate", spesa_smart="Cumpărături", documenti="Documentele mele", archivio="Arhivă", casa="Acasă", lavoro="Servici", auto="Mașină", animali="Animale", chat="Chat", scadenziario="Termene", utilita="Unelte"),
+    "ar": dict(dispensa="المؤونة", salute="الصحة", spesa_smart="التسوق الذكي", documenti="ملفاتي", archivio="الأرشيف", casa="المنزل", lavoro="العمل", auto="السيارة", animali="الحيوانات الأليفة", chat="المحادثة", scadenziario="المواعيد", utilita="الأدوات"),
 }
 _VMI_FR = {
     "it": dict(av1="avviso", avn="avvisi", nd="(non disponibile)", ok="Tutto a posto: niente da guardare.", una="C’è 1 cosa", molte="Ci sono {n} cose",

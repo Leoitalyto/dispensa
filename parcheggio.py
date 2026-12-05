@@ -74,7 +74,7 @@ div[class*='st-key-vm_riga_ss'] [data-testid='stHorizontalBlock']{flex-wrap:nowr
 div[class*='st-key-vm_riga_ss'] [data-testid='stColumn']{min-width:0 !important;width:50% !important;flex:1 1 50% !important}
 div[class*='st-key-vm_riga_ss'] .st-key-vm_ss{max-width:none !important;margin:0 !important}
 div[class*='st-key-vm_riga_ss'] .st-key-vm_ss button p,.st-key-vm_pk button p{font-size:.98rem !important;white-space:nowrap}
-.st-key-vm_pk button{width:100% !important;min-height:54px !important;border-radius:999px !important;background:linear-gradient(135deg,#020b1f,#0d47a1 60%,#42a5f5) !important;
+.st-key-vm_pk{max-width:460px;margin:0 auto 6px !important}.st-key-vm_pk button{width:100% !important;min-height:54px !important;border-radius:999px !important;background:linear-gradient(135deg,#020b1f,#0d47a1 60%,#42a5f5) !important;
  border:2px solid #42a5f5 !important;box-shadow:0 0 14px rgba(66,165,245,.6) !important}
 .st-key-vm_pk button p{color:#fff !important;font-weight:900 !important}
 </style>"""
