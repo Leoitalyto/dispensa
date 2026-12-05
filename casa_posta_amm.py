@@ -29,6 +29,19 @@ CPA_CATEGORIE = [   # (chiave, etichetta, colore, parole) — l'ordine è la pri
 CPA_NOMI = {k: e for k, e, _c, _p in CPA_CATEGORIE}
 CPA_COLORI = {k: c for k, _e, c, _p in CPA_CATEGORIE}
 _CPA_EMAIL = _cpa_re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# programmi di gestione usati da TANTI amministratori (promemoria rate, estratti conto): da qui si prendono solo i messaggi
+# che nominano il TUO condominio (la via dell'immobile, es. «Gaglianico»). Altri si aggiungono in «📮 Indirizzi cercati».
+CPA_PIATTAFORME = ["no-reply@domustudio.it", "noreply@domustudio.it"]
+_CPA_PAROLE_VUOTE = {"via", "viale", "corso", "piazza", "largo", "strada", "vicolo", "condominio", "torino", "milano", "roma", "stabile", "immobile", "civico", "scala", "interno"}
+
+
+def cpa_parola_chiave(a):
+    """La parola che riconosce il condominio nei messaggi delle piattaforme: la via dell'immobile («Via Gaglianico 13, Torino» → «gaglianico»)."""
+    for campo in (a.get("immobile"), a.get("condominio"), a.get("banca")):
+        parole = [w for w in _cpa_re.findall(r"[A-Za-zÀ-ÿ']{4,}", str(campo or "").lower()) if w not in _CPA_PAROLE_VUOTE]
+        if parole:
+            return max(parole, key=len)
+    return ""
 
 
 def cpa_nome(a):
@@ -48,6 +61,10 @@ def cpa_indirizzi(a, arch=None):
     return diretti, agg
 
 
+def cpa_piattaforme(a, diretti=()):
+    return [x for x in CPA_PIATTAFORME if x not in diretti] if cpa_parola_chiave(a) else []
+
+
 def cpa_nuovi(a):
     try:
         with fpm_archivio_di(CPA_CARTELLA):
@@ -57,11 +74,11 @@ def cpa_nuovi(a):
     if not arch.get("messaggi"):
         return 0
     dir_, agg = cpa_indirizzi(a, arch)
-    ind = set(dir_ + agg)
+    ind, piat, chiave = set(dir_ + agg), set(cpa_piattaforme(a, dir_ + agg)), cpa_parola_chiave(a)
     visto = (arch.get("visti") or {}).get(str(a.get("id"))) or ""
     miei = {_fpm_mio_indirizzo()} if "_fpm_mio_indirizzo" in globals() else set()
-    return sum(1 for m in arch["messaggi"] if not m.get("escluso") and (m.get("da") in ind or m.get("per_conto") in ind)
-               and m.get("da") not in miei and not m.get("inviato") and (m.get("data") or "") > visto[:16])
+    return sum(1 for m in arch["messaggi"] if fpm_del_medico(m, ind, piat, chiave) and not m.get("inviato") and m.get("da") not in miei
+               and (m.get("data") or "") > visto[:16])
 
 
 def cpa_pulsante(a):
@@ -88,12 +105,14 @@ def _cpa_salva(fn, msg):
         salva_file(_fpm_percorso(), fn, msg)
 
 
-def _cpa_altri_ui(a, diretti, agg):
-    with st.expander(f"📮 Indirizzi cercati ({len(diretti) + len(agg)})"):
+def _cpa_altri_ui(a, diretti, agg, piat=(), chiave=""):
+    with st.expander(f"📮 Indirizzi cercati ({len(diretti) + len(agg) + len(piat)})"):
         st.caption("Cerco le email da e per questi indirizzi. Quelli scritti nella scheda dell'amministratore (email, PEC e anche gli indirizzi "
                    "nelle **note**, come «le comunicazioni arrivano da …») ci sono sempre. Qui puoi aggiungerne altri (segreteria, studio, ditta del condominio).")
         for x in diretti:
             st.markdown(f"• {_cpa_html.escape(x)} · _dalla scheda_")
+        for x in piat:
+            st.markdown(f"• {_cpa_html.escape(x)} · _programma di gestione: solo i messaggi che parlano di «{_cpa_html.escape(chiave.capitalize())}»_")
         for x in agg:
             c1, c2 = st.columns([5, 1], gap="small", vertical_alignment="center")
             c1.markdown(f"• {_cpa_html.escape(x)}")
@@ -137,9 +156,10 @@ def cpa_pagina(c, a):
         arch = fpm_archivio()
         diretti, agg = cpa_indirizzi(a, arch)
         indirizzi = diretti + agg
-        st.caption("Le email scambiate con l'amministrazione (" + ", ".join(indirizzi) + "), cercate nella tua casella Gmail in **sola lettura**: "
+        piat, chiave = cpa_piattaforme(a, indirizzi), cpa_parola_chiave(a)
+        st.caption("Le email scambiate con l'amministrazione (" + ", ".join(indirizzi + piat) + "), cercate nella tua casella Gmail in **sola lettura**: "
                    "nella posta non si cancella e non si sposta niente.")
-        _cpa_altri_ui(a, diretti, agg)
+        _cpa_altri_ui(a, diretti, agg, piat, chiave)
         try:
             ultimo = _cpa_dt.fromisoformat(arch.get("ultimo_controllo") or "2000-01-01")
         except Exception:
@@ -148,14 +168,19 @@ def cpa_pagina(c, a):
         cerca = c1.button("🔄 Cerca nuovi messaggi nella mia posta", key="cpa_cerca", width="stretch")
         c2.caption("Ultima ricerca: " + (_fpm_quando(arch["ultimo_controllo"]) if arch.get("ultimo_controllo") else "mai"))
         k_ses = f"cpa_cercato_{a['id']}"
-        nuovi_ind = bool(set(indirizzi) - set(arch.get("indirizzi_cercati") or [])) and not st.session_state.get(f"cpa_tentato_{a['id']}")
+        nuovi_ind = bool(set(indirizzi + piat) - set(arch.get("indirizzi_cercati") or [])) and not st.session_state.get(f"cpa_tentato_{a['id']}")
         if nuovi_ind:
             st.session_state[f"cpa_tentato_{a['id']}"] = True
         if cerca or nuovi_ind or st.session_state.pop("cpa_cerca_ora", False) or (
                 not st.session_state.get(k_ses) and _cpa_dt.now() - ultimo > _cpa_td(minutes=FPM_RICERCA_OGNI)):
             st.session_state[k_ses] = True
+            def _suoi():                                         # i messaggi che si VEDONO per questo amministratore (piattaforme: solo col suo condominio)
+                return {m.get("id") for m in fpm_archivio().get("messaggi") or [] if fpm_del_medico(m, set(indirizzi), set(piat), chiave)}
+            prima_ = _suoi()
             with st.spinner("Cerco nella tua posta le email con l'amministrazione…"):
-                n, err = fpm_aggiorna(indirizzi)
+                n, err = fpm_aggiorna(indirizzi + piat)           # le piattaforme si tengono TUTTE (l'archivio è di tutti gli amministratori): si scelgono mostrandole
+            if n:
+                n = len(_suoi() - prima_)
             if err and not n:
                 st.session_state.pop("cpa_esito_pre", None)
                 st.warning(err)
@@ -172,7 +197,7 @@ def cpa_pagina(c, a):
             miei += [dd.get("avviso_email")] + [((p.get("dottore") or {}).get("mia_email")) for p in ((dd.get("farmacia") or {}).get("profili") or [])]
         except Exception:
             pass
-        conv = fpm_conversazioni(arch, indirizzi, [], None, miei, (), "", CPA_CATEGORIE)
+        conv = fpm_conversazioni(arch, indirizzi, [], None, miei, piat, chiave, CPA_CATEGORIE)
         if not conv:
             st.info("Ancora nessuna email con l'amministrazione nella tua posta (con questi indirizzi). Se ti scrive da un altro indirizzo, aggiungilo in «📮 Indirizzi cercati».")
             return
@@ -182,9 +207,9 @@ def cpa_pagina(c, a):
         st.markdown("".join(f"<span class='fpm-chip' style='--c:{CPA_COLORI[k]}'>{CPA_NOMI[k]} · {conta[k]}</span>" for k, *_r in CPA_CATEGORIE if k in conta),
                     unsafe_allow_html=True)
         with st.container(border=True):
-            cat = st.selectbox("Categoria", ["tutte"] + [k for k, *_r in CPA_CATEGORIE if k in conta], key="cpa_f_cat",
+            cat = st.selectbox("Categoria", ["tutte"] + [k for k, *_r in CPA_CATEGORIE if k in conta], key=f"cpa_f_cat_{a['id']}",
                                format_func=lambda k: "Tutte" if k == "tutte" else f"{CPA_NOMI[k]} ({conta[k]})")
-            cerca_t = st.text_input("🔎 Cerca nelle email", key="cpa_f_txt", placeholder="es. riscaldamento, assemblea, contatore, verbale…")
+            cerca_t = st.text_input("🔎 Cerca nelle email", key=f"cpa_f_txt_{a['id']}", placeholder="es. riscaldamento, assemblea, contatore, verbale…")
         sel = []
         for cv in conv:
             if cat != "tutte" and cv["categoria"] != cat:
@@ -295,11 +320,6 @@ if "_amm_schermata_dati" in globals() and "_cpa_dati_prima" not in globals():
         if vista:
             a = next((x for x in _amm_lista(c, "amministratori") if x.get("id") == vista), None)
             if a:
-                try:
-                    if "_fa_ctx" in globals():
-                        _fa_ctx("casa:comunicazioni_amm")
-                except Exception:
-                    pass
-                return cpa_pagina(c, a)
+                return cpa_pagina(c, a)          # (l'assistente l'ha già avviato la pagina di Casa: un secondo avvio darebbe l'errore «chiave doppia»)
             st.session_state.pop("cpa_vista", None)
         return _cpa_dati_prima(c)
