@@ -221,8 +221,8 @@ def fpm_del_medico(m, diretti, piattaforme, cognome):
         return False
     if m.get("da") in diretti or set(m.get("a") or []) & diretti or (m.get("per_conto") and m["per_conto"] in diretti):
         return True
-    if m.get("da") in piattaforme:
-        return not cognome or cognome in ((m.get("testo") or "") + " " + (m.get("testo_allegati") or "")).lower()
+    if m.get("da") in piattaforme or set(m.get("a") or []) & piattaforme:        # anche le tue risposte alla piattaforma
+        return not cognome or cognome in ((m.get("testo") or "") + " " + (m.get("testo_allegati") or "") + " " + (m.get("oggetto") or "")).lower()
     return False
 
 
