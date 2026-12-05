@@ -650,6 +650,36 @@ def _fpm_conversazione(c, _pos, profili, nomi, femmina, auto, pid):
             st.rerun()
 
 
+def fpm_anteprima(nome, mime, dati):
+    """Fa vedere l'allegato nella pagina: la foto intera, oppure le pagine del PDF come immagini nitide (si legge anche lo scritto piccolo:
+    allarga con due dita). Se il PDF non si apre, si usa l'anteprima di Casa."""
+    if str(mime).startswith("image/"):
+        st.image(dati, width="stretch")
+        return
+    try:
+        import pymupdf as _fpm_pdf
+        with _fpm_pdf.open(stream=dati, filetype="pdf") as doc_:
+            n = doc_.page_count
+            for i_ in range(min(4, n)):
+                pag = doc_[i_]
+                largo = max(pag.rect.width, 1)
+                dpi = 170 if largo > pag.rect.height else 130                       # pagina orizzontale (come la ricetta): più nitida
+                st.image(pag.get_pixmap(dpi=dpi, alpha=False).tobytes("png"), caption=f"{nome} · pagina {i_ + 1} di {n}", width="stretch", _lettore=False)
+            if n > 4:
+                st.caption(f"Ti mostro le prime 4 pagine su {n}: per le altre usa «⬇️ Salva sul telefono».")
+        return
+    except TypeError:
+        pass
+    except Exception:
+        pass
+    if "_ca_anteprima" in globals():
+        try:
+            return _ca_anteprima(nome, mime, dati)
+        except Exception:
+            pass
+    st.caption("Anteprima non disponibile per questo file: usa «⬇️ Salva sul telefono».")
+
+
 def _fpm_allegato(m, a, k, c, profili, nomi):
     nome = a.get("nome") or "allegato"
     icona = "🖼️" if str(a.get("mime", "")).startswith("image/") else "📄"
@@ -659,15 +689,21 @@ def _fpm_allegato(m, a, k, c, profili, nomi):
     arch = a.get("archiviato")
     st.markdown(f"<div style='font-size:.88rem;font-weight:700;margin-top:4px'>{icona} {_fpm_html.escape(nome)} · {max(1, int(a.get('dimensione', 0)) // 1024)} KB"
                 + (f" · ✅ archiviato in Documenti sanitari ({_fpm_html.escape(nomi.get(arch.get('pid'), ''))})" if arch else "") + "</div>", unsafe_allow_html=True)
-    b1, b2 = st.columns(2, gap="small")
     chiave_dl = "fpm_dl_" + a["file_id"]
-    if st.session_state.get(chiave_dl):
+    if st.session_state.get(chiave_dl):                                     # 👁️ ANTEPRIMA nella pagina (prima di archiviare)
         car = _fa_inv_allegati([{"id": a["file_id"], "nome": nome, "mime": a.get("mime")}]) if "_fa_inv_allegati" in globals() else []
-        if car:
-            b1.download_button("⬇️ Salva sul telefono", car[0][2], file_name=car[0][0], mime=car[0][1], key="fpm_dlb_" + k, width="stretch")
+        if not car:
+            st.warning("Non riesco ad aprirlo adesso: riprova fra poco.")
         else:
-            b1.caption("Non riesco ad aprirlo adesso: riprova.")
-    elif b1.button("👁️ Apri", key="fpm_ap_" + k, width="stretch"):
+            with st.container(border=True):
+                fpm_anteprima(*car[0])
+                d1, d2 = st.columns(2, gap="small")
+                d1.download_button("⬇️ Salva sul telefono", car[0][2], file_name=car[0][0], mime=car[0][1], key="fpm_dlb_" + k, width="stretch")
+                if d2.button("✖ Chiudi anteprima", key="fpm_chiudi_" + k, width="stretch"):
+                    st.session_state.pop(chiave_dl, None)
+                    st.rerun()
+    b1, b2 = st.columns(2, gap="small")
+    if not st.session_state.get(chiave_dl) and b1.button("👁️ Apri", key="fpm_ap_" + k, width="stretch", help="Lo vedi qui, prima di archiviarlo"):
         st.session_state[chiave_dl] = True
         st.rerun()
     if not arch:
