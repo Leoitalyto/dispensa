@@ -600,6 +600,8 @@ def _amm_schermata_dati(c):
         if cc_url(a.get("sito")):
             pulsanti.append(("🌐 Sito", cc_url(a["sito"])))
         cc_pulsanti(pulsanti, f"amm_adm_{a['id']}")
+        if "cpa_pulsante" in globals():                                          # 📬 le email con l'amministrazione (casa_posta_amm.py)
+            cpa_pulsante(a)
         d1, d2, d3 = st.columns(3, gap="small")
         if d1.button("✏️ Modifica", key=f"amm_adm_mod_{a['id']}", width="stretch"):
             _amm_dlg_admin(c, a)

@@ -79,6 +79,10 @@ def fpm_leggi_messaggio(grezzo, mio_indirizzo=""):
     da = [a.lower() for _n, a in _fpm_ind(m.get_all("From", [])) if a]
     a_ = [a.lower() for _n, a in _fpm_ind(m.get_all("To", []) + m.get_all("Cc", [])) if a]
     nome_da = next((n for n, a in _fpm_ind(m.get_all("From", [])) if n), "")
+    per_conto = ""
+    mm_ = _fpm_re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", nome_da or "")             # PEC: «Per conto di: nome@pec.it» <posta-certificata@…>
+    if mm_ and (mm_.group(0).lower() not in da):
+        per_conto = mm_.group(0).lower()
     try:
         quando = _fpm_data(m.get("Date")).astimezone().replace(tzinfo=None).isoformat(timespec="minutes")
     except Exception:
@@ -122,7 +126,7 @@ def fpm_leggi_messaggio(grezzo, mio_indirizzo=""):
                     testo_all += "\n".join(pg_.get_text() for pg_ in list(doc_)[:3])[:3000] + "\n"
             except Exception:
                 pass
-    return {"message_id": str(m.get("Message-ID") or "").strip(), "da": da[0] if da else "", "nome_da": nome_da, "a": a_,
+    return {"message_id": str(m.get("Message-ID") or "").strip(), "da": da[0] if da else "", "nome_da": nome_da, "per_conto": per_conto, "a": a_,
             "inviato": bool(mio and da and da[0] == mio), "data": quando, "oggetto": str(m.get("Subject") or "").strip(),
             "testo": fpm_pulisci(corpo), "testo_allegati": _fpm_re.sub(r"[ \t]+", " ", testo_all).strip()[:6000], "allegati": allegati}
 
@@ -152,9 +156,9 @@ def fpm_oggetto_pulito(o):
     return o or "(senza oggetto)"
 
 
-def fpm_categoria(testo_oggetto):
+def fpm_categoria(testo_oggetto, categorie=None):
     t = (testo_oggetto or "").lower()
-    for k, _e, _c, pat in FPM_CATEGORIE:
+    for k, _e, _c, pat in (categorie or FPM_CATEGORIE):
         if pat and _fpm_re.search(pat, t):
             return k
     return "altro"
@@ -215,7 +219,7 @@ def fpm_del_medico(m, diretti, piattaforme, cognome):
     """Il messaggio è della corrispondenza con il medico? Indirizzi suoi: sempre. Piattaforme (usate da tanti medici): solo col suo cognome."""
     if m.get("escluso"):
         return False
-    if m.get("da") in diretti or set(m.get("a") or []) & diretti:
+    if m.get("da") in diretti or set(m.get("a") or []) & diretti or (m.get("per_conto") and m["per_conto"] in diretti):
         return True
     if m.get("da") in piattaforme:
         return not cognome or cognome in ((m.get("testo") or "") + " " + (m.get("testo_allegati") or "")).lower()
@@ -227,7 +231,7 @@ def fpm_cognome(d_medico):
     return parti[-1] if parti else ""
 
 
-def fpm_conversazioni(arch, indirizzi, profili, mio_pid=None, miei=(), piattaforme=(), cognome=""):
+def fpm_conversazioni(arch, indirizzi, profili, mio_pid=None, miei=(), piattaforme=(), cognome="", categorie=None):
     """Raggruppa i messaggi in conversazioni (filo di Gmail, se no stesso oggetto pulito): categoria, persone, appuntamenti, numeri.
     miei = i tuoi indirizzi: un messaggio che parte da uno di questi è TUO (anche se la casella collegata non lo sapeva)."""
     indirizzi = {x.lower() for x in indirizzi if x}
@@ -251,14 +255,19 @@ def fpm_conversazioni(arch, indirizzi, profili, mio_pid=None, miei=(), piattafor
         veri = [m for m in lista if not m.get("automatica")] or lista
         testo = "\n".join(fpm_oggetto_pulito(m.get("oggetto")) + "\n" + _fpm_senza_firma(m, profili, mio_pid) for m in veri)          # con i PDF: per le persone
         testo_mail = "\n".join(fpm_oggetto_pulito(m.get("oggetto")) + "\n" + _fpm_senza_firma(m, profili, mio_pid, False) for m in veri)   # senza: per la categoria
-        cat = next((fpm_categoria(fpm_oggetto_pulito(m.get("oggetto")) + "\n" + (m.get("testo") or "")) for m in veri if m.get("inviato")), None)
+        cats = categorie or FPM_CATEGORIE
+        if categorie:                                                           # altra corrispondenza (es. amministrazione): conta l'OGGETTO della prima mail ricevuta
+            cat = fpm_categoria(fpm_oggetto_pulito(veri[0].get("oggetto")), cats)
+        else:
+            cat = next((fpm_categoria(fpm_oggetto_pulito(m.get("oggetto")) + "\n" + (m.get("testo") or "")) for m in veri if m.get("inviato")), None)
         if not cat or cat == "altro":
-            cat = fpm_categoria(testo_mail)
+            cat = fpm_categoria(testo_mail, cats)
         if cat == "altro":
-            cat = fpm_categoria(testo)                                              # solo se la mail non basta, guardo anche i PDF
-        if not any(m.get("inviato") for m in lista):                            # scritta solo dallo studio, senza una tua richiesta:
-            solo_testo = "\n".join(m.get("testo") or "" for m in veri).lower()  # sostituzioni, ferie, orari = avviso (anche se l'oggetto è vecchio)
-            if _fpm_re.search(dict((k_, p_) for k_, _e, _c, p_ in FPM_CATEGORIE)["avvisi"], solo_testo):
+            cat = fpm_categoria(testo, cats)                                        # solo se la mail non basta, guardo anche i PDF
+        pat_avvisi = dict((k_, p_) for k_, _e, _c, p_ in cats).get("avvisi")
+        if not categorie and pat_avvisi and not any(m.get("inviato") for m in lista):   # medico: scritta solo dallo studio = avviso
+            solo_testo = "\n".join(m.get("testo") or "" for m in veri).lower()
+            if _fpm_re.search(pat_avvisi, solo_testo):
                 cat = "avvisi"
         pers = fpm_persone(testo, profili, mio_pid)
         app = []
@@ -277,8 +286,25 @@ def fpm_conversazioni(arch, indirizzi, profili, mio_pid=None, miei=(), piattafor
 # ---------------------------------------------------------------------------------------------------------------------
 # la posta (Gmail, sola lettura)
 # ---------------------------------------------------------------------------------------------------------------------
+_FPM_CARTELLA = ["posta_medico"]      # cambia per la durata di una pagina (es. «posta_amm» per Casa → Amministrazione): vedi fpm_archivio_di
+
+
+class fpm_archivio_di:
+    """Usa per un momento un altro archivio (stesso motore, altra corrispondenza): with fpm_archivio_di("posta_amm"): …"""
+    def __init__(self, cartella):
+        self.c = cartella
+
+    def __enter__(self):
+        _FPM_CARTELLA.insert(0, self.c)
+        return self
+
+    def __exit__(self, *a):
+        _FPM_CARTELLA.pop(0)
+        return False
+
+
 def _fpm_percorso():
-    return f"posta_medico/{st.session_state['sess']['uid']}.json"
+    return f"{_FPM_CARTELLA[0]}/{st.session_state['sess']['uid']}.json"
 
 
 def fpm_archivio():
@@ -328,7 +354,7 @@ def _fpm_gmail_cerca(indirizzi, gia):
                 cartella = r.rsplit(' "/" ', 1)[-1].strip()
                 break
         imap.select(cartella or "INBOX", readonly=True)                       # «Tutti i messaggi» (posta inviata compresa); sola lettura
-        domanda = " OR ".join(f"from:{a} OR to:{a} OR cc:{a}" for a in indirizzi)
+        domanda = " OR ".join(f"from:{a} OR to:{a} OR cc:{a} OR {a}" for a in indirizzi)       # anche come testo: le PEC arrivano «per conto di»
         _t, dati = imap.uid("search", None, "X-GM-RAW", '"' + domanda + '"')
         uids = (dati[0] or b"").split()[-FPM_MAX_MESSAGGI:]
         if not uids:
