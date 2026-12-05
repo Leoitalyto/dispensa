@@ -3244,6 +3244,8 @@ def _fa_modulo_dottore(pid):
                              or _fa_dott_bozza_piena(pid))      # messaggio iniziato o allegati scelti: il riquadro resta aperto
             with st.expander("✉️ Scrivi un messaggio " + ("alla dottoressa" if femmina else "al dottore"), _aperta=_in_corso):
                 _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f)
+            if "fpm_pulsante" in globals():                                     # 📬 le email scambiate con il medico
+                fpm_pulsante(pid, d, femmina)
 
         if fasce_d:
             st.markdown("**🕘 Orari di ricevimento**")
