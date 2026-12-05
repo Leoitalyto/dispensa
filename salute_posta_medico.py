@@ -466,7 +466,19 @@ def fpm_nuovi(pid, d_medico):
 # ---------------------------------------------------------------------------------------------------------------------
 # il pulsante nella scheda del medico e la pagina
 # ---------------------------------------------------------------------------------------------------------------------
+def fpm_admin():
+    """La casella Gmail collegata all'app è quella dell'AMMINISTRATORE: solo lui può cercarci dentro (gli altri leggerebbero la sua posta)."""
+    try:
+        return bool((st.session_state.get("sess") or {}).get("admin"))
+    except Exception:
+        return False
+
+
 def fpm_pulsante(pid, d_medico, femmina):
+    if not fpm_admin():
+        st.caption("📬 Le email con " + ("la dottoressa" if femmina else "il dottore") + " nell'app: la ricerca usa la casella Gmail di chi gestisce l'app, "
+                   "quindi è disponibile solo per lui. Le tue email con il medico restano nella tua posta.")
+        return
     n = 0
     try:
         n = fpm_nuovi(pid, d_medico)
@@ -508,6 +520,10 @@ _FPM_CSS = """<style>
 
 def fpm_pagina(pid):
     """La pagina 📬 Comunicazioni con il medico."""
+    if not fpm_admin():
+        st.session_state.pop("fpm_vista", None)
+        st.warning("Questa pagina è disponibile solo per chi gestisce l'app (la ricerca usa la sua casella Gmail).")
+        return
     f = _fa_dati()
     profili = _fa_profili(f)
     profilo = next((p for p in profili if p["id"] == pid), profili[0])
@@ -781,7 +797,7 @@ if "_fa_modulo_dottore" in globals() and "_fpm_dottore_prima" not in globals():
     def _fa_modulo_dottore(pid):                                                                # noqa: F811
         if st.session_state.get("fpm_vista") == pid:
             try:
-                _fa_ctx("farmacia:dottore")
+                _fa_ctx("farmacia:comunicazioni")
             except Exception:
                 pass
             return fpm_pagina(pid)
