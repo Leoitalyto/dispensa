@@ -10,7 +10,7 @@ RICHIESTA (Leonardo): «aggiorna le spiegazioni dell'app e l'assistente in tutte
 L'assistente (scritto e vocale), la ricerca e il pulsante Informazioni leggono tutti questa stessa base (_GUIDE), quindi rispondono anche sulle novità.
 Caricato dopo guida_completa.py."""
 
-GA_VERSIONE, GA_DATA, GA_DATA_IT = "5.7", "2026-12-05", "05/12/2026"
+GA_VERSIONE, GA_DATA, GA_DATA_IT = "5.8", "2026-12-05", "05/12/2026"
 
 GA_SCHEDE = {
     "x_ia": ("🤖 Intelligenza artificiale: documenti, scritte a mano, spie, lingue",
@@ -462,6 +462,39 @@ GA_DOVE.update({"f_comunicazioni_medico": ("farmacia",)})
 if "_CTX_GUIDA" in globals():                                                 # l'assistente, aperto nella scheda del medico o nelle Comunicazioni, parte da qui
     _CTX_GUIDA.update({"farmacia:dottore": "f_comunicazioni_medico", "farmacia:comunicazioni": "f_comunicazioni_medico"})
 GA_NOVITA.append(("nv_email_medico", "📬", "Le email del medico nell'app", "Salute → La mia dottoressa → 📬 Comunicazioni: email cercate nella tua Gmail, in ordine, con ricette, allegati e anteprima"))
+
+# ---- 05/12/2026 (sera): comunicazioni con l'amministrazione, richiami alimentari, Home a 12 pulsanti e omino spostabile
+GA_SCHEDE["c_comunicazioni_amm"] = ("📬 Le email dell'amministrazione nell'app",
+    """**Cosa fa:** in **Casa → Amministrazione → scheda dell'amministratore (Dati amministrazione)** il pulsante **📬 Comunicazioni con l'amministrazione** mostra **tutte le email** scambiate con l'amministratore del condominio, cercate da sola nella tua casella **Gmail** (in sola lettura) e messe in ordine: conversazioni dalla più recente, con la **categoria** (rate, assemblee, bilanci, lavori, documenti, avvisi, altro).
+
+**1. L'indirizzo dell'amministratore:** nella scheda tocca **✏️ Modifica** e scrivi la sua **email** (e la **PEC**, se c'è). L'app usa anche gli indirizzi scritti nelle **note** e nel **sito**. Ogni amministratore ha le sue comunicazioni: per esempio quello di casa tua e quello di un familiare restano separati.
+
+**2. Aprire le comunicazioni:** tocca **📬 Comunicazioni con l'amministrazione**. La prima volta l'app cerca da sola; poi di nuovo quando riapri la pagina (se sono passati più di 20 minuti) o quando tocchi **🔄 Cerca nuovi messaggi nella mia posta**. Quando arrivano email nuove compare un **pallino con il numero**.
+
+**3. Piattaforme e altri indirizzi:** alcuni studi mandano i promemoria delle **rate** da una piattaforma (per esempio **Domustudio**, già inclusa): l'app tiene **solo quelli del tuo condominio**, riconosciuti dalla **via** dell'immobile. In **📮 Indirizzi cercati** vedi quali indirizzi usa l'app e ne aggiungi altri (segreteria, un collaboratore) con **➕ Aggiungi e cerca**.
+
+**4. Leggere e usare:** filtra per **Categoria** o scrivi in **🔎 Cerca nelle email** (per esempio riscaldamento, assemblea, verbale). Tocca **Leggi la conversazione**; se la categoria è sbagliata correggila e tocca **💾 Salva la correzione**. Con **↩️ Rispondi** si apre la tua app di posta già pronta. Gli **allegati** si aprono in anteprima con **👁️ Apri** (anche i PDF) e con **🗂️ Archivia in Casa** finiscono nella **Posta in arrivo** della casa giusta.
+
+**Chi può usarla:** la ricerca nella casella Gmail la fa solo **l'amministratore dell'app** (la casella è la sua); gli altri vedono una spiegazione.""",
+    "email amministratore amministrazione condominio comunicazioni posta gmail pec rate assemblee bilanci lavori verbale domustudio piattaforma altri indirizzi allegati archivia casa rispondi categoria")
+GA_DOVE.update({"c_comunicazioni_amm": ("casa",)})
+GA_NOVITA.append(("nv_email_amm", "📬", "Le email dell'amministrazione nell'app", "Casa → Amministrazione → 📬 Comunicazioni: email dell'amministratore cercate nella tua Gmail, in ordine, con rate, assemblee e allegati"))
+
+GA_SCHEDE["d_richiami"] = ("🛡️ Richiami alimentari & Supermercati",
+    """**Dove:** nella **Dispensa**, sotto **🔔 Avvisi di questa sezione**, c'è il pulsante **🛡️ Richiami Alimentari & Supermercati**.
+
+**Quando si accende:** se un prodotto che hai **in casa** compare in un richiamo, il contorno **pulsa di luce rossa** e sotto leggi quanti prodotti controllare; se **oggi** gli enti hanno pubblicato richiami nuovi, il contorno **pulsa di luce verde**. Il pallino col numero conta i tuoi prodotti da controllare.
+
+**Cosa trovi toccandolo:**
+1. **🧺 Controllo della tua dispensa:** l'app confronta i tuoi prodotti con i richiami ufficiali (stesso **codice a barre**, oppure stessa **marca** e nome simile). Se trova qualcosa, controlla **marca, lotto e scadenza** sulla confezione prima di consumarlo.
+2. **🌍 Paese e lingua:** scegli tra Italia, Francia, Spagna, Portogallo, Germania, Romania, Regno Unito e Marocco. **Apri il sito ufficiale** si apre in una nuova scheda. Per Italia, Francia e Regno Unito c'è anche l'**elenco aggiornato** con la ricerca per prodotto, marca, catena o lotto.
+3. **🇪🇺 Supermercati europei & RASFF:** tocca una catena (Lidl, Carrefour, Auchan, Conad, Aldi, Eurospin, Tesco…) e vedi i richiami che la nominano; ci sono anche i link al **RASFF** europeo e la ricerca sul web. Il RASFF per regola non pubblica marche né supermercati: per questo le catene si cercano nei richiami nazionali.
+
+**Nella tua lingua:** i richiami esteri (per esempio inglesi o francesi) sono **tradotti da soli** nella lingua dell'app; sotto ognuno leggi da quale lingua. Si aggiornano da soli ogni **3 ore**; puoi toccare **🔄 Aggiorna ora**. Tutto è gratuito: i dati arrivano dai siti ufficiali (Ministero della Salute, RappelConso, Food Standards Agency).""",
+    "richiami alimentari ritiri allerta richiamo prodotto ritirato supermercato lidl carrefour auchan conad aldi eurospin rasff ministero salute rappelconso food standards agency paese lingua lotto codice a barre dispensa neon rosso verde tradotti")
+GA_DOVE.update({"d_richiami": ("dispensa",)})
+GA_NOVITA.append(("nv_richiami", "🛡️", "Richiami alimentari & Supermercati", "Dispensa: richiami ufficiali di 8 paesi tradotti nella tua lingua, catene europee e controllo dei prodotti che hai in casa"))
+GA_NOVITA.append(("nv_home12", "🌍", "Home con 12 pulsanti e omino spostabile", "Spesa Smart e Scadenziario ora sono nell'immagine della Home; il robottino si trascina dove vuoi e resta lì in tutte le pagine"))
 
 try:
     _ga_applica()                                                            # applica ANCHE le schede e le novità scritte qui sotto la prima applicazione

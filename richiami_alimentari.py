@@ -113,7 +113,7 @@ class _RicRisposta:
 
 def _ric_finto(cartella, url, params):
     import os
-    nome = "uk.json" if "food.gov.uk" in url else "it.xml" if "salute.gov.it" in url else "fr.json" if "economie.gouv.fr" in url else ""
+    nome = "uk.json" if "food.gov.uk" in url else "it.xml" if "salute.gov.it" in url else "fr.json" if "economie.gouv.fr" in url else "it_riserva.xml" if "ilfattoalimentare" in url else ""
     if nome == "fr.json" and "order_by" in params and os.path.exists(os.path.join(cartella, "fr_no_order")):
         return _RicRisposta(400, b"{}")
     f = os.path.join(cartella, nome)
@@ -217,25 +217,188 @@ def _ric_it():
     return out
 
 
-RIC_FONTI = {"it": ("🇮🇹 Ministero della Salute", _ric_it), "fr": ("🇫🇷 RappelConso", _ric_fr), "uk": ("🇬🇧 Food Standards Agency", _ric_uk)}
+def _ric_it_riserva():
+    """Riserva quando il feed del Ministero non risponde: il feed pubblico di Il Fatto Alimentare, che riprende i richiami del Ministero."""
+    r = _ric_get("https://ilfattoalimentare.it/feed", accetta="application/rss+xml, application/xml, text/xml")
+    r.raise_for_status()
+    out = []
+    for it in _ric_ET.fromstring(r.content).iter("item"):
+        tit = (it.findtext("title") or "").strip()
+        if not _ric_re.search(r"richiam|ritir|allerta", tit, _ric_re.I):
+            continue
+        desc = _ric_re.sub(r"\s+", " ", _ric_re.sub(r"<[^>]+>", " ", _ric_html.unescape(it.findtext("description") or ""))).strip()
+        data = it.findtext("pubDate") or ""
+        try:
+            from email.utils import parsedate_to_datetime
+            data = parsedate_to_datetime(data).date().isoformat()
+        except Exception:
+            pass
+        out.append(_ric_voce(fonte="Il Fatto Alimentare (richiami del Ministero)", paese="it", titolo=tit, prodotto=tit,
+                             motivo=desc[:260], data=data, link=it.findtext("link") or ""))
+    if not out:
+        raise RuntimeError("nessun richiamo nel feed di riserva")
+    return out
+
+
+def _ric_it_tutte():
+    try:
+        return _ric_it()
+    except Exception as e:                                               # noqa: BLE001
+        try:
+            return _ric_it_riserva()
+        except Exception as e2:                                          # noqa: BLE001
+            raise RuntimeError(f"Ministero: {e} · riserva: {e2}")
+
+
+RIC_FONTI = {"it": ("🇮🇹 Ministero della Salute", _ric_it_tutte), "fr": ("🇫🇷 RappelConso", _ric_fr), "uk": ("🇬🇧 Food Standards Agency", _ric_uk)}
+RIC_LINGUA_FONTE = {"it": "it", "fr": "fr", "uk": "en"}                # la lingua in cui ogni ente scrive i suoi richiami
 
 
 # ------------------------------------------------------------------------------------------------ memoria condivisa e download in un filo a parte
 @st.cache_resource(show_spinner=False)
 def _ric_memoria():
-    return {"voci": {}, "errori": {}, "ora": 0.0, "in_corso": False, "lucchetto": _ric_thr.Lock()}
+    return {"voci": {}, "errori": {}, "ora": 0.0, "in_corso": False, "lucchetto": _ric_thr.Lock(),
+            "tr": {}, "tr_caricate": set(), "lingue": {"it"}}
 
 
 def _ric_scarica_tutto(mem):
-    voci, errori = {}, {}
-    for k, (_n, f) in RIC_FONTI.items():
-        try:
-            voci[k] = f()
-        except Exception as e:                                           # noqa: BLE001
-            errori[k] = str(e)[:200]
-            voci[k] = mem["voci"].get(k, [])                               # si tengono i dati vecchi, se c'erano
+    try:
+        voci, errori = {}, {}
+        for k, (_n, f) in RIC_FONTI.items():
+            try:
+                voci[k] = f()
+                for v in voci[k]:
+                    v["lingua"] = RIC_LINGUA_FONTE.get(k, "")
+            except Exception as e:                                       # noqa: BLE001
+                errori[k] = str(e)[:300]
+                voci[k] = mem["voci"].get(k, [])                           # si tengono i dati vecchi, se c'erano
+        with mem["lucchetto"]:
+            mem["voci"], mem["errori"], mem["ora"] = voci, errori, _ric_time.time()
+        tutte = [v for k in voci for v in voci[k]]
+        for lg in sorted(mem["lingue"]):                                   # subito tradotti nelle lingue in uso: aprendo la finestra sono già pronti
+            try:
+                ric_traduci(tutte, lg, secondi=150)
+            except Exception:
+                pass
+    finally:
+        with mem["lucchetto"]:
+            mem["in_corso"] = False
+
+
+# ------------------------------------------------------------------------------------------------ traduzione dei richiami nella lingua dell'app
+RIC_NOMI_LINGUE = {"it": "Italian", "en": "English", "es": "Spanish (Spain)", "fr": "French", "de": "German", "pt": "Portuguese",
+                   "ro": "Romanian", "ar": "Arabic"}
+_RIC_ISTR = """You translate official food recall notices into {lingua} for a family app used by elderly people on the phone.
+You receive a JSON object {{"id": "text"}}. Return ONLY a JSON object with the same ids and the translations.
+Rules: clear simple words; keep brand names, company names, supermarket names, batch codes, dates, numbers and units exactly as they are;
+translate the description of the product and the reason (allergens, bacteria, foreign bodies) precisely: it is about health."""
+RIC_CAMPI_TRADOTTI = ("titolo", "prodotto", "motivo")
+
+
+def _ric_tr_carica(mem, lg):
     with mem["lucchetto"]:
-        mem["voci"], mem["errori"], mem["ora"], mem["in_corso"] = voci, errori, _ric_time.time(), False
+        if lg in mem["tr_caricate"]:
+            return
+        mem["tr_caricate"].add(lg)
+    try:
+        d = crea_archivio().leggi(f"traduzioni/richiami_{lg}.json") or {}  # noqa: F821
+    except Exception:
+        d = {}
+    with mem["lucchetto"]:
+        mem["tr"].setdefault(lg, {}).update({k: v for k, v in (d.get("t") or {}).items() if isinstance(v, str)})
+
+
+def _ric_da_tradurre(mem, voci, lg):
+    fatti = mem["tr"].get(lg, {})
+    out = {}
+    for v in voci:
+        if not v.get("lingua") or v["lingua"] == lg:
+            continue
+        for c in RIC_CAMPI_TRADOTTI:
+            t = v.get(c) or ""
+            if t and len(_ric_re.findall(r"[A-Za-zÀ-ÿ]", t)) >= 3 and t not in fatti:
+                out[t] = v["lingua"]
+    return out
+
+
+def _ric_tr_ia(testi, lg):
+    """Traduce con i servizi IA gratuiti già usati dall'app (gli stessi di traduci_auto.py)."""
+    if not all(f in globals() for f in ("il_disponibili", "il_chiama", "il_json")):
+        return {}
+    ingresso = {str(i): t for i, t in enumerate(testi)}
+    istr = _RIC_ISTR.format(lingua=RIC_NOMI_LINGUE.get(lg, "Italian"))
+    for prov in il_disponibili(["cloudflare", "openrouter", "nvidia", "cohere", "mistral", "groq", "gemini", "sambanova", "huggingface"]):   # noqa: F821
+        if prov in globals().get("IL_RISERVATI", ()):
+            continue
+        try:
+            import json
+            r, _err = il_chiama(prov, istr, json.dumps(ingresso, ensure_ascii=False), max_tokens=3500, timeout=50, modelli_max=2)   # noqa: F821
+            d = il_json(r) if r else None                                   # noqa: F821
+        except Exception:
+            d = None
+        if isinstance(d, dict) and sum(1 for i in ingresso if isinstance(d.get(i), str) and d[i].strip()) >= max(1, len(ingresso) // 2):
+            return {ingresso[i]: d[i].strip() for i in ingresso if isinstance(d.get(i), str) and d[i].strip()}
+    return {}
+
+
+def _ric_tr_mymemory(testo, da, a):
+    """Riserva gratuita e senza chiave (MyMemory): una frase alla volta, solo se l'IA non risponde."""
+    r = _ric_get("https://api.mymemory.translated.net/get", params={"q": testo[:480], "langpair": f"{da}|{a}"}, accetta="application/json")
+    t = ((r.json() or {}).get("responseData") or {}).get("translatedText") or ""
+    return t if t and "MYMEMORY WARNING" not in t.upper() else ""
+
+
+def ric_traduci(voci, lg, secondi=40):
+    """Traduce nella lingua lg i testi dei richiami che non lo sono ancora; le traduzioni restano per sempre (archivio, uguali per tutti)."""
+    import os
+    mem = _ric_memoria()
+    _ric_tr_carica(mem, lg)
+    mancano = _ric_da_tradurre(mem, voci, lg)
+    if not mancano:
+        return 0
+    fine, nuove = _ric_time.time() + secondi, {}
+    testi = list(mancano)
+    for i in range(0, len(testi), 20):
+        if _ric_time.time() > fine:
+            break
+        gruppo = testi[i:i + 20]
+        if os.environ.get("VM_RIC_TR_FINTA"):                              # solo per le prove automatiche
+            fatte = {t: f"[{lg.upper()}] {t}" for t in gruppo}
+        else:
+            fatte = _ric_tr_ia(gruppo, lg)
+            for t in gruppo:
+                if t not in fatte and _ric_time.time() < fine:
+                    try:
+                        x = _ric_tr_mymemory(t, mancano[t], lg)
+                        if x:
+                            fatte[t] = x
+                    except Exception:
+                        break
+        nuove.update(fatte)
+        with mem["lucchetto"]:
+            mem["tr"].setdefault(lg, {}).update(fatte)
+    if nuove and not os.environ.get("VM_RIC_TR_FINTA"):
+        try:
+            crea_archivio().modifica(f"traduzioni/richiami_{lg}.json", lambda d, n_=nuove: d.setdefault("t", {}).update(n_),   # noqa: F821
+                                     f"Traduzioni dei richiami alimentari ({lg})")
+        except Exception:
+            pass
+    return len(nuove)
+
+
+def ric_vista(v, lg):
+    """Il richiamo come si mostra nella lingua lg: testi tradotti (se pronti) + l'indicazione della lingua originale."""
+    mem = _ric_memoria()
+    tr = mem["tr"].get(lg, {})
+    w = dict(v)
+    w["tradotto"] = ""
+    if v.get("lingua") and v["lingua"] != lg:
+        for c in RIC_CAMPI_TRADOTTI:
+            if v.get(c) and tr.get(v[c]):
+                w[c] = tr[v[c]]
+                w["tradotto"] = v["lingua"]
+    w["_cerca"] = v["_testo"] + " " + _ric_norm(" ".join(w[c] for c in RIC_CAMPI_TRADOTTI))
+    return w
 
 
 def ric_aggiorna(forza=False, attendi=False):
@@ -268,18 +431,20 @@ def _ric_articoli():
 
 
 def ric_in_dispensa(articoli, voci):
-    """[(articolo, richiamo, perché)]: stesso codice a barre, oppure marca + una parola del nome (≥4 lettere) nel richiamo."""
+    """[(articolo, richiamo, perché)]: stesso codice a barre («codice»), oppure marca + una parola del nome (≥4 lettere) nel richiamo («marca»),
+    cercate anche nel testo tradotto (così «petto di pollo» trova «chicken breast» quando la traduzione è pronta)."""
     trovati = []
     for a in articoli:
         cod = _ric_re.sub(r"\D", "", str(a.get("barcode") or a.get("ean") or ""))
         marca = _ric_norm(a.get("marca"))
         parole = _ric_parole(a.get("nome"))
         for v in voci:
+            testo = " " + v.get("_cerca", v["_testo"]) + " "
             if cod and len(cod) >= 8 and cod in _ric_re.sub(r"[^\d ]", " ", v["gtin"]).split():
-                trovati.append((a, v, "stesso codice a barre"))
+                trovati.append((a, v, "codice"))
                 continue
-            if marca and len(marca) >= 3 and f" {marca} " in f" {v['_testo']} " and any(f" {w} " in f" {v['_testo']} " for w in parole):
-                trovati.append((a, v, "stessa marca e nome simile"))
+            if marca and len(marca) >= 3 and f" {marca} " in testo and any(f" {w} " in testo for w in parole):
+                trovati.append((a, v, "marca"))
     return trovati
 
 
@@ -336,140 +501,189 @@ _RIC_CSS = """<style>
 </style>"""
 
 
-def _ric_card(v, attenzione="", perche=""):
+# ------------------------------------------------------------------------------------------------ i testi della finestra, nelle 8 lingue dell'app
+if "RIC_T" not in globals():                                            # i testi nelle 8 lingue sono in lingue_richiami.py
+    import os as _ric_os
+    try:
+        exec(open(_ric_os.path.join(globals().get("_cartella") or _ric_os.path.dirname(_ric_os.path.abspath(__file__)), "lingue_richiami.py"),
+                  encoding="utf-8").read(), globals())
+    except Exception:
+        RIC_T = {}
+
+
+def _ric_lg():
+    for f in ("lingua", "_vmi_lg"):
+        if f in globals():
+            try:
+                lg = globals()[f]()
+                if lg in RIC_T:
+                    return lg
+            except Exception:
+                pass
+    lg = st.session_state.get("lang", "it")
+    return lg if lg in RIC_T else "it"
+
+
+def _rt(lg, k, **kw):
+    t = RIC_T.get(lg, RIC_T["it"]).get(k) or RIC_T["it"][k]
+    return t.format(**kw) if kw and isinstance(t, str) else t
+
+
+def _ric_card(v, lg, attenzione="", perche=""):
     e = _ric_html.escape
-    righe = [f"<b>{e(v['titolo'] or v['prodotto'] or 'Richiamo')}</b>"]
+    righe = [f"<b>{e(v['titolo'] or v['prodotto'] or _rt(lg, 'richiamo'))}</b>"]
     if v["marca"] and v["marca"].lower() not in (v["titolo"] or "").lower():
         righe.append(f"<div class='m'>🏷️ {e(v['marca'])}</div>")
     if attenzione:
         righe.insert(0, f"<div class='m'>⚠️ <b>{e(attenzione)}</b>" + (f" · {e(perche)}" if perche else "") + "</div>")
     if v["motivo"]:
-        righe.append(f"<div class='m'>❗ {e(v['motivo'][:260])}</div>")
+        righe.append(f"<div class='m'>❗ {e(v['motivo'][:300])}</div>")
     if v["distributori"]:
         righe.append(f"<div class='m'>🛒 {e(v['distributori'][:200])}</div>")
     if v["lotto"]:
-        righe.append(f"<div class='m'>🔢 Lotto / date: {e(v['lotto'][:160])}</div>")
+        righe.append(f"<div class='m'>{e(_rt(lg, 'lotto'))} {e(v['lotto'][:160])}</div>")
+    if v.get("tradotto"):
+        righe.append(f"<div class='d'>{e(_rt(lg, 'tradotto', l=_rt(lg, 'lingue').get(v['tradotto'], v['tradotto'])))}</div>")
+    elif v.get("lingua") and v["lingua"] != lg:
+        righe.append(f"<div class='d'>{e(_rt(lg, 'in_tr'))}</div>")
     dt = v["data"]
     if _ric_re.match(r"\d{4}-\d{2}-\d{2}$", dt):
         dt = f"{dt[8:10]}/{dt[5:7]}/{dt[:4]}"                            # 2026-12-03 → 03/12/2026
     piede = " · ".join(x for x in [e(v["fonte"]), e(dt)] if x)
     if v["link"].startswith("http"):
-        piede += f" · <a href='{e(v['link'])}' target='_blank' rel='noopener noreferrer'>Apri la scheda ufficiale ↗</a>"
+        piede += f" · <a href='{e(v['link'])}' target='_blank' rel='noopener noreferrer'>{e(_rt(lg, 'scheda'))}</a>"
     righe.append(f"<div class='d'>{piede}</div>")
-    return f"<div class='ric-card{' att' if attenzione else ''}'>" + "".join(righe) + "</div>"
+    dirz = " dir='rtl'" if lg == "ar" else ""
+    return f"<div class='ric-card{' att' if attenzione else ''}'{dirz}>" + "".join(righe) + "</div>"
 
 
 def _ric_filtra(voci, testo):
     parole = _ric_norm(testo).split()
-    return [v for v in voci if all(p in v["_testo"] for p in parole)] if parole else voci
+    return [v for v in voci if all(p in v.get("_cerca", v["_testo"]) for p in parole)] if parole else voci
 
 
-def _ric_quando(mem):
+def _ric_quando(mem, lg):
     if not mem["ora"]:
-        return "mai"
-    return _ric_time.strftime("%d/%m alle %H:%M", _ric_time.localtime(mem["ora"]))
+        return _rt(lg, "mai")
+    return _ric_time.strftime("%d/%m %H:%M", _ric_time.localtime(mem["ora"]))
+
+
+def _ric_mostrabili(mem, lg, attesa=True):
+    """Tutti i richiami pronti per essere mostrati nella lingua lg (traduce subito quelli che mancano, al massimo ~25 secondi)."""
+    with mem["lucchetto"]:
+        mem["lingue"].add(lg)
+    voci = ric_tutte(mem)
+    _ric_tr_carica(mem, lg)
+    if attesa and _ric_da_tradurre(mem, voci, lg):
+        with st.spinner(_rt(lg, "traduco")):
+            try:
+                ric_traduci(voci, lg, secondi=25)
+            except Exception:
+                pass
+    return [ric_vista(v, lg) for v in voci]
 
 
 def _ric_corpo():
+    lg = _ric_lg()
     mem = ric_aggiorna(attendi=True)
     st.markdown(_RIC_CSS, unsafe_allow_html=True)
-    st.caption("Richiami, ritiri e allerte alimentari ufficiali. I dati si scaricano dai siti degli enti e si aggiornano da soli ogni "
-               f"{RIC_ORE_VALIDITA} ore. Ultimo aggiornamento: {_ric_quando(mem)}.")
-    if st.button("🔄 Aggiorna ora", key="ric_agg"):
-        with st.spinner("Scarico i richiami dagli enti ufficiali…"):
+    st.caption(_rt(lg, "intro", h=RIC_ORE_VALIDITA, q=_ric_quando(mem, lg)))
+    if st.button(_rt(lg, "agg"), key="ric_agg"):
+        with st.spinner(_rt(lg, "scarico")):
             mem = ric_aggiorna(forza=True, attendi=True)
-    voci = ric_tutte(mem)
+    voci = _ric_mostrabili(mem, lg)
 
     # 1) la tua dispensa
-    st.markdown("<div class='ric-tit'>🧺 Controllo della tua dispensa</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='ric-tit'>{_ric_html.escape(_rt(lg, 'disp'))}</div>", unsafe_allow_html=True)
     trovati = ric_in_dispensa(_ric_articoli(), voci)
     if trovati:
-        st.error(f"⚠️ {len(trovati)} possibil{'e' if len(trovati) == 1 else 'i'} corrispondenz{'a' if len(trovati) == 1 else 'e'} con prodotti che hai in casa. "
-                 "Controlla marca, lotto e scadenza sulla confezione prima di consumarli.")
-        st.markdown("".join(_ric_card(v, f"Hai in dispensa: {a.get('nome', '')}" + (f" ({a['marca']})" if a.get("marca") else ""), p)
+        st.error(_rt(lg, "match", n=len(trovati)))
+        st.markdown("".join(_ric_card(v, lg, _rt(lg, "hai", x=a.get("nome", "") + (f" ({a['marca']})" if a.get("marca") else "")),
+                                      _rt(lg, "p_cod" if p == "codice" else "p_marca"))
                             for a, v, p in trovati[:20]), unsafe_allow_html=True)
     elif voci:
-        st.success(f"✅ Nessun prodotto della tua dispensa compare nei {len(voci)} richiami recenti scaricati.")
+        st.success(_rt(lg, "ok", n=len(voci)))
     else:
-        st.info("Non sono ancora riuscito a scaricare i richiami: usa i link ai siti ufficiali qui sotto.")
+        st.info(_rt(lg, "niente"))
 
     # 2) paese / lingua
-    st.markdown("<div class='ric-tit'>🌍 Paese e lingua</div>", unsafe_allow_html=True)
-    lg = _vmi_lg() if "_vmi_lg" in globals() else "it"                    # noqa: F821
+    st.markdown(f"<div class='ric-tit'>{_ric_html.escape(_rt(lg, 'paese'))}</div>", unsafe_allow_html=True)
     ids = [p[0] for p in RIC_PAESI]
-    pred = RIC_LINGUA_PAESE.get(lg, "it")
     if st.session_state.get("ric_paese") not in ids:
-        st.session_state["ric_paese"] = pred
-    pid = st.selectbox("Paese", ids, key="ric_paese", label_visibility="collapsed",
-                       format_func=lambda i: next(f"{b}  {n} · {l}" for x, b, n, l, *_r in RIC_PAESI if x == i))
-    _x, band, nome, lingua, ente, url, fonte = next(p for p in RIC_PAESI if p[0] == pid)
+        st.session_state["ric_paese"] = RIC_LINGUA_PAESE.get(lg, "it")
+    nomi = _rt(lg, "paesi")
+    pid = st.selectbox(_rt(lg, "paese"), ids, key="ric_paese", label_visibility="collapsed",
+                       format_func=lambda i: next(b for x, b, *_r in RIC_PAESI if x == i) + "  " + " · ".join(nomi[i]))
+    _x, band, _n, _l, ente, url, fonte = next(p for p in RIC_PAESI if p[0] == pid)
     st.markdown(f"**{band} {_ric_html.escape(ente)}**")
-    st.link_button(f"Apri il sito ufficiale ({nome}) ↗", url, width="stretch")
+    st.link_button(_rt(lg, "sito", p=nomi[pid][0]), url, width="stretch")
     if fonte:
-        elenco = mem["voci"].get(fonte) or []
+        elenco = [v for v in voci if v["paese"] == fonte]
         if mem["errori"].get(fonte) and not elenco:
-            st.warning(f"Il sito {RIC_FONTI[fonte][0]} in questo momento non risponde: apri il sito ufficiale con il pulsante qui sopra. "
-                       "Riprovo da solo al prossimo aggiornamento.")
+            st.warning(_rt(lg, "giu", s=RIC_FONTI[fonte][0]))
         elif elenco:
-            q = st.text_input("Cerca", key=f"ric_q_{pid}", placeholder="Cerca: prodotto, marca, catena, lotto…", label_visibility="collapsed")
+            q = st.text_input(_rt(lg, "ph"), key=f"ric_q_{pid}", placeholder=_rt(lg, "ph"), label_visibility="collapsed")
             ris = _ric_filtra(elenco, q)
-            st.caption(f"{len(ris)} richiam{'o' if len(ris) == 1 else 'i'}" + (f" per «{q}»" if q else " recenti"))
-            st.markdown("".join(_ric_card(v) for v in ris[:40]), unsafe_allow_html=True)
+            st.caption(_rt(lg, "conta", n=len(ris)) + (f" · «{q}»" if q else ""))
+            st.markdown("".join(_ric_card(v, lg) for v in ris[:40]), unsafe_allow_html=True)
     else:
-        st.caption("Questo ente non pubblica un elenco che l'app possa leggere da sola: il pulsante qui sopra apre la sua pagina ufficiale dei richiami.")
+        st.caption(_rt(lg, "noel"))
 
     # 3) supermercati europei e RASFF
-    st.markdown("<div class='ric-tit'>🇪🇺 Supermercati europei & allerta UE (RASFF)</div>", unsafe_allow_html=True)
-    catena = st.pills("Catena", list(RIC_CATENE), key="ric_catena", label_visibility="collapsed")
-    q2 = st.text_input("Cerca in tutte le fonti", key="ric_q_tutte", placeholder="…oppure scrivi prodotto, marca o lotto",
-                       label_visibility="collapsed")
+    st.markdown(f"<div class='ric-tit'>{_ric_html.escape(_rt(lg, 'ue'))}</div>", unsafe_allow_html=True)
+    catena = st.pills("RASFF", list(RIC_CATENE), key="ric_catena", label_visibility="collapsed")
+    q2 = st.text_input(_rt(lg, "ph2"), key="ric_q_tutte", placeholder=_rt(lg, "ph2"), label_visibility="collapsed")
     if catena or q2:
         sel = voci
         if catena:
-            sel = [v for v in sel if any(_ric_norm(c) in v["_testo"] for c in RIC_CATENE[catena])]
+            sel = [v for v in sel if any(_ric_norm(c) in v["_cerca"] for c in RIC_CATENE[catena])]
         sel = _ric_filtra(sel, q2)
-        st.caption(f"{len(sel)} richiam{'o trovato' if len(sel) == 1 else 'i trovati'} in Italia, Francia e Regno Unito"
-                   + (f" che citano {catena}" if catena else ""))
-        st.markdown("".join(_ric_card(v) for v in sel[:40]), unsafe_allow_html=True)
-        cerca = " ".join(x for x in [catena or "", q2 or "", "richiamo alimentare"] if x)
-        st.link_button(f"🔎 Cerca «{cerca}» sul web ↗", "https://www.google.com/search?q=" + _ric_re.sub(r"\s+", "+", cerca.strip()),
-                       width="stretch")
+        st.caption(_rt(lg, "trov", n=len(sel)) + (f" · {catena}" if catena else ""))
+        st.markdown("".join(_ric_card(v, lg) for v in sel[:40]), unsafe_allow_html=True)
+        cerca = " ".join(x for x in [catena or "", q2 or "", _rt(lg, "parola")] if x)
+        st.link_button(_rt(lg, "web", q=cerca), "https://www.google.com/search?q=" + _ric_re.sub(r"\s+", "+", cerca.strip()), width="stretch")
     c1, c2 = st.columns(2)
-    for col, (et, u) in zip((c1, c2), RIC_RASFF):
-        col.link_button(et + " ↗", u, width="stretch")
-    st.caption("Il RASFF è il sistema di allerta dell'Unione Europea: per regola non pubblica marche né nomi dei supermercati. "
-               "Per questo le catene si cercano nei richiami nazionali (che riportano marca e distributore).")
+    for col, (k, (_et, u)) in zip((c1, c2), zip(("r1", "r2"), RIC_RASFF)):
+        col.link_button(_rt(lg, k) + " ↗", u, width="stretch")
+    st.caption(_rt(lg, "rnota"))
     errs = [RIC_FONTI[k][0] for k in mem["errori"] if not mem["voci"].get(k)]
     if errs:
-        st.caption("Non raggiungibili ora: " + ", ".join(errs) + ".")
+        st.caption(_rt(lg, "giu2") + ", ".join(errs) + ".")
 
 
 def ric_apri():
-    st.dialog("🛡️ Richiami alimentari & Supermercati", width="large")(_ric_corpo)()
+    st.dialog(_rt(_ric_lg(), "tit"), width="large")(_ric_corpo)()
 
 
 def ric_bottone():
     """Il pulsante nella pagina Dispensa (il pallino conta i possibili prodotti richiamati che hai in casa)."""
+    lg = _ric_lg()
     mem = ric_aggiorna()                                                   # parte da solo in un filo a parte, la pagina non aspetta
-    n = len(ric_in_dispensa(_ric_articoli(), ric_tutte(mem))) if mem["ora"] else 0      # (i prodotti si rileggono sotto: è in memoria, è veloce)
-    numero = (vg_numero(n) if "vg_numero" in globals() else (f" ⚠️{n}" if n else ""))   # noqa: F821
+    with mem["lucchetto"]:
+        nuova = lg not in mem["lingue"]
+        mem["lingue"].add(lg)
+    if nuova and mem["ora"] and not mem["in_corso"]:                       # lingua mai usata: traduco in sottofondo, senza far aspettare
+        _ric_thr.Thread(target=lambda: ric_traduci(ric_tutte(mem), lg, secondi=150), daemon=True).start()
+    voci = [ric_vista(v, lg) for v in ric_tutte(mem)] if mem["ora"] else []
     articoli = _ric_articoli()
-    oggi_n = ric_di_oggi(ric_tutte(mem)) if mem["ora"] else 0
+    n = len(ric_in_dispensa(articoli, voci)) if voci else 0
+    numero = (vg_numero(n) if "vg_numero" in globals() else (f" ⚠️{n}" if n else ""))   # noqa: F821
+    oggi_n = ric_di_oggi(voci) if voci else 0
     extra = _RIC_CSS_SPAZI if articoli and "csd_box" in globals() else ""        # «Cerca per scadenza» c'è solo con prodotti
     if n:                                                                          # prodotto di casa richiamato: neon ROSSO intermittente
         extra += _RIC_CSS_PULSA.replace("@@C", "#ffb199").replace("@@", "R")
-        sotto = f"⚠️ {n} prodott{'o' if n == 1 else 'i'} di casa da controllare: tocca per vedere"
+        sotto = _rt(lg, "sotto_casa", n=n)
     elif oggi_n:                                                                   # richiami nuovi pubblicati oggi: neon VERDE intermittente
         extra += _RIC_CSS_PULSA.replace("@@C", "#8dffe0").replace("@@", "V")
-        sotto = f"🆕 {oggi_n} nuov{'o richiamo pubblicato' if oggi_n == 1 else 'i richiami pubblicati'} oggi"
+        sotto = _rt(lg, "sotto_oggi", n=oggi_n)
     else:
         sotto = ""
     st.markdown(_RIC_CSS.replace("</style>", extra + "</style>"), unsafe_allow_html=True)   # UN solo blocco di stile (due verrebbero scritti come testo)
     with st.container(key="ric_barra"):
-        if st.button("🛡️ Richiami Alimentari & Supermercati" + numero, key="ric_apri", width="stretch"):
+        if st.button(_rt(lg, "btn") + numero, key="ric_apri", width="stretch"):
             ric_apri()
-    st.markdown(f"<div class='ric-sotto{' forte' if sotto else ''}'>" + _ric_html.escape(sotto or "Allerte ufficiali in 8 paesi · catene europee · controllo della tua dispensa")
-                + "</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='ric-sotto{' forte' if sotto else ''}'" + (" dir='rtl'" if lg == "ar" else "") + ">"
+                + _ric_html.escape(sotto or _rt(lg, "sotto")) + "</div>", unsafe_allow_html=True)
 
 
 # ---- aggancio: subito dopo «🔔 Avvisi di questa sezione», solo nella Dispensa (quindi prima di «🔎 Cerca per scadenza»)
