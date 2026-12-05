@@ -10,7 +10,7 @@ RICHIESTA (Leonardo): «aggiorna le spiegazioni dell'app e l'assistente in tutte
 L'assistente (scritto e vocale), la ricerca e il pulsante Informazioni leggono tutti questa stessa base (_GUIDE), quindi rispondono anche sulle novità.
 Caricato dopo guida_completa.py."""
 
-GA_VERSIONE, GA_DATA, GA_DATA_IT = "5.6", "2026-11-27", "27/11/2026"
+GA_VERSIONE, GA_DATA, GA_DATA_IT = "5.7", "2026-12-05", "05/12/2026"
 
 GA_SCHEDE = {
     "x_ia": ("🤖 Intelligenza artificiale: documenti, scritte a mano, spie, lingue",
@@ -434,3 +434,36 @@ GA_NOVITA.append(("nv_neon_casa", "🚨", "Avvisi di Casa al neon, da toccare", 
 GA_SCHEDE["c_ricevute_evidenze"] = (GA_SCHEDE["c_ricevute_evidenze"][0], GA_SCHEDE["c_ricevute_evidenze"][1] + """
 **Avvisi al neon:** in cima a Casa e nel riepilogo «Quest'anno…» di Amministrazione, le **rate e le bollette scadute** pulsano di luce **rossa**, quelle **vicine** di luce **ambra**. **Toccale**: l'app apre la **casa giusta** (anche quella di tua madre), la scheda giusta e la **spesa o la bolletta già aperta**, pronta per «💶 Pagata» o «📎 Aggiungi ricevute».""",
     GA_SCHEDE["c_ricevute_evidenze"][2] + " neon pulsa avviso rosso ambra toccare aprire cartella rata scaduta bolletta scaduta")
+
+# ---- 05/12/2026: le email del medico nell'app (📬 Comunicazioni) e il messaggio al medico con allegati
+GA_SCHEDE["f_comunicazioni_medico"] = ("📬 Le email del medico nell'app: come impostarle",
+    """**Cosa fa:** in **Salute → La mia dottoressa (o Il mio dottore) → 📬 Comunicazioni con la dottoressa** trovi **tutte le email** scambiate con il medico, cercate da sola nella tua casella **Gmail** e messe in ordine: conversazioni dalla più recente, con la **categoria** (ricette e medicinali, esiti e referti, appuntamenti, vaccinazioni, certificati e impegnative, avvisi dello studio), **di chi si parla** (tu o un familiare), le **proposte di appuntamento** e gli **allegati**. La posta si legge in **sola lettura**: niente si cancella, si sposta o si segna come letto.
+
+**1. I dati del medico** (una volta sola): Salute → scegli la persona → **La mia dottoressa** → **✏️ Modifica i dati**:
+- **Scegli**: Dottore o Dottoressa;
+- **Nominativo (nome e cognome)**: serve anche a riconoscere i suoi messaggi automatici (per esempio i promemoria delle ricette), che portano la sua firma;
+- **Email del medico**: l'indirizzo da cui ti scrive;
+- se c'è, nel riquadro del **sostituto** scrivi anche l'**Email del sostituto**;
+- tocca **💾 Salva i dati del medico**.
+
+**2. I tuoi dati:** nello stesso modulo, in **La mia email (a cui il medico può rispondere)** scrivi la tua email: così l'app riconosce i messaggi **tuoi** e il medico ti risponde lì. Se un familiare ha lo stesso medico, scrivi gli stessi dati anche nella sua scheda: le conversazioni sono le stesse e ognuna dice di chi parla.
+
+**3. La casella Gmail:** è quella già collegata all'app per mandare gli **avvisi via email** (la «password per le app» di Google, messa da chi gestisce l'app nelle impostazioni segrete). Per questo la ricerca nella posta la può usare **solo l'amministratore**: gli altri vedono una spiegazione al posto del pulsante. Se la casella non è collegata, la pagina lo dice.
+
+**4. Aprire le comunicazioni:** tocca **📬 Comunicazioni con la dottoressa**. La prima volta l'app cerca da sola; poi di nuovo quando riapri la pagina (se sono passati più di 20 minuti) o quando tocchi **🔄 Cerca nuovi messaggi nella mia posta**. Quando il medico scrive qualcosa di nuovo, sul pulsante compare il **pallino con il numero**.
+
+**5. Altri indirizzi:** alcuni medici mandano ricette e promemoria da una **piattaforma** (per esempio **noreply@evolu-s.it**, già incluso). In **📮 Altri indirizzi da cui ti scrive** ne aggiungi altri (segreteria, altra piattaforma) con **➕ Aggiungi e cerca**: da questi indirizzi l'app prende **solo i messaggi con il nome del tuo medico** (nel testo o nel PDF), così non entrano quelli di altri medici.
+
+**6. Leggere e usare:** filtra per **Categoria** e **Persona** o scrivi in **🔎 Cerca nelle email** (cerca anche dentro i PDF). Tocca **Leggi la conversazione**: i tuoi messaggi sono blu, quelli del medico verdi; le **risposte automatiche dello studio** sono nascoste (le mostri con l'interruttore). Sotto ogni allegato: **👁️ Apri** (lo vedi nella pagina, poi ⬇️ Salva sul telefono) e **🗂️ Archivia in Documenti sanitari** (si apre la solita lettura da confermare, per la persona giusta). **✏️ Correggi** cambia categoria e persona; **↩️ Rispondi** prepara il messaggio con l'oggetto «Re: …».
+
+**Scrivere al medico con allegati:** nella scheda del medico apri **✉️ Scrivi un messaggio**: oggetto, testo e **📎 Allegati** presi dal telefono o dai **documenti sanitari**; poi **✉️ Invia ora** (parte dall'app e la risposta arriva alla tua email) oppure **📲 Prepara per Gmail**.""",
+    "email medico dottore dottoressa comunicazioni posta gmail messaggi ricevuti inviati conversazioni ricette promemoria evolu-s piattaforma altri indirizzi sostituto la mia email impostare dati allegati anteprima archiviare scrivere al medico rispondere")
+GA_DOVE.update({"f_comunicazioni_medico": ("farmacia",)})
+if "_CTX_GUIDA" in globals():                                                 # l'assistente, aperto nella scheda del medico o nelle Comunicazioni, parte da qui
+    _CTX_GUIDA.update({"farmacia:dottore": "f_comunicazioni_medico", "farmacia:comunicazioni": "f_comunicazioni_medico"})
+GA_NOVITA.append(("nv_email_medico", "📬", "Le email del medico nell'app", "Salute → La mia dottoressa → 📬 Comunicazioni: email cercate nella tua Gmail, in ordine, con ricette, allegati e anteprima"))
+
+try:
+    _ga_applica()                                                            # applica ANCHE le schede e le novità scritte qui sotto la prima applicazione
+except Exception:
+    pass
