@@ -195,9 +195,9 @@ def fpm_persone(testo, profili, mio_pid=None):
     return trovati
 
 
-def _fpm_senza_firma(m, profili, mio_pid):
+def _fpm_senza_firma(m, profili, mio_pid, con_pdf=True):
     """Il testo per capire di chi si parla: nei TUOI messaggi tolgo la firma (il tuo nome in fondo non vuol dire «parlo di me»)."""
-    t = (m.get("testo") or "") + ("\n" + m["testo_allegati"] if m.get("testo_allegati") else "")
+    t = (m.get("testo") or "") + ("\n" + m["testo_allegati"] if con_pdf and m.get("testo_allegati") else "")
     if m.get("inviato"):
         righe = t.split("\n")
         for i_, r_ in enumerate(righe):
@@ -249,10 +249,13 @@ def fpm_conversazioni(arch, indirizzi, profili, mio_pid=None, miei=(), piattafor
     for k, lista in gruppi.items():
         lista.sort(key=lambda x: x.get("data") or "")
         veri = [m for m in lista if not m.get("automatica")] or lista
-        testo = "\n".join(fpm_oggetto_pulito(m.get("oggetto")) + "\n" + _fpm_senza_firma(m, profili, mio_pid) for m in veri)
+        testo = "\n".join(fpm_oggetto_pulito(m.get("oggetto")) + "\n" + _fpm_senza_firma(m, profili, mio_pid) for m in veri)          # con i PDF: per le persone
+        testo_mail = "\n".join(fpm_oggetto_pulito(m.get("oggetto")) + "\n" + _fpm_senza_firma(m, profili, mio_pid, False) for m in veri)   # senza: per la categoria
         cat = next((fpm_categoria(fpm_oggetto_pulito(m.get("oggetto")) + "\n" + (m.get("testo") or "")) for m in veri if m.get("inviato")), None)
         if not cat or cat == "altro":
-            cat = fpm_categoria(testo)
+            cat = fpm_categoria(testo_mail)
+        if cat == "altro":
+            cat = fpm_categoria(testo)                                              # solo se la mail non basta, guardo anche i PDF
         if not any(m.get("inviato") for m in lista):                            # scritta solo dallo studio, senza una tua richiesta:
             solo_testo = "\n".join(m.get("testo") or "" for m in veri).lower()  # sostituzioni, ferie, orari = avviso (anche se l'oggetto è vecchio)
             if _fpm_re.search(dict((k_, p_) for k_, _e, _c, p_ in FPM_CATEGORIE)["avvisi"], solo_testo):
@@ -396,6 +399,7 @@ def fpm_aggiorna(indirizzi, piattaforme=(), cognome=""):
         nuovi.append(x)
 
     def _fn(d, nuovi=nuovi):
+        d["indirizzi_cercati"] = sorted(set(d.get("indirizzi_cercati") or []) | set(indirizzi))
         visti = {m.get("id") for m in d.get("messaggi") or []}
         d["messaggi"] = (list(d.get("messaggi") or []) + [m for m in nuovi if m["id"] not in visti])[-FPM_MAX_MESSAGGI * 2:]
         d["ultimo_controllo"] = _fpm_dt.now().isoformat(timespec="seconds")
@@ -533,14 +537,20 @@ def fpm_pagina(pid):
     c1, c2 = st.columns([3, 2], gap="small", vertical_alignment="center")
     cerca = c1.button("🔄 Cerca nuovi messaggi nella mia posta", key="fpm_cerca", width="stretch")
     c2.caption("Ultima ricerca: " + (_fpm_quando(arch["ultimo_controllo"]) if arch.get("ultimo_controllo") else "mai"))
-    if cerca or (not st.session_state.get("fpm_cercato_" + pid) and _fpm_dt.now() - ultimo > _fpm_td(minutes=FPM_RICERCA_OGNI)):
+    gia_cercati = set(arch.get("indirizzi_cercati") or [])
+    indirizzi_nuovi = bool(set(indirizzi + altri) - gia_cercati) and not st.session_state.get("fpm_tentato_" + pid)   # indirizzo mai cercato: si cerca SUBITO (una volta per sessione)
+    if indirizzi_nuovi:
+        st.session_state["fpm_tentato_" + pid] = True
+    if cerca or indirizzi_nuovi or st.session_state.pop("fpm_cerca_ora", False) or (
+            not st.session_state.get("fpm_cercato_" + pid) and _fpm_dt.now() - ultimo > _fpm_td(minutes=FPM_RICERCA_OGNI)):
         st.session_state["fpm_cercato_" + pid] = True
         with st.spinner("Cerco nella tua posta le email con " + chi + "…"):
             n, err = fpm_aggiorna(indirizzi + altri, altri, cognome)
         if err and not n:
+            st.session_state.pop("fpm_esito_pre", None)
             st.warning(err)
         else:
-            st.session_state["fpm_esito"] = (f"✅ {n} messaggi nuovi trovati." if n else "Nessun messaggio nuovo.") + (f" {err}" if err else "")
+            st.session_state["fpm_esito"] = (st.session_state.pop("fpm_esito_pre", "") + " " + (f"✅ {n} messaggi nuovi trovati." if n else "Nessun messaggio nuovo.") + (f" {err}" if err else "")).strip()
             st.rerun()
     if st.session_state.get("fpm_esito"):
         st.success(st.session_state.pop("fpm_esito"))
@@ -713,7 +723,9 @@ def _fpm_altri_ui(d_medico, arch, cognome):
             if not _fpm_re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", n_):
                 st.error("Non sembra un indirizzo email: controlla.")
             elif n_ in fpm_indirizzi(d_medico) or n_ in FPM_PIATTAFORME or n_ in agg:
-                st.info("Questo indirizzo c'è già.")
+                st.session_state["fpm_cerca_ora"] = True                           # c'è già: cerco di nuovo comunque
+                st.session_state["fpm_esito_pre"] = f"«{n_}» c'era già: ho rifatto la ricerca."
+                st.rerun()
             else:
                 def _fn(d, n_=n_):
                     d.setdefault("altri_indirizzi", {}).setdefault(chiave, []).append(n_)
