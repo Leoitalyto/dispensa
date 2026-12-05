@@ -29,6 +29,9 @@ from email.utils import getaddresses as _fpm_ind, parsedate_to_datetime as _fpm_
 FPM_MAX_MESSAGGI = 400                    # al massimo, i più recenti
 FPM_MAX_FILE = 8 * 1024 * 1024            # allegati oltre 8 MB: non si importano (si dice)
 FPM_MIN_IMMAGINE = 25 * 1024              # immagini più piccole (loghi, firme): si ignorano
+# piattaforme da cui i medici di famiglia mandano ricette e promemoria (usate da TANTI medici): da qui si prendono solo i messaggi
+# che portano il NOME del tuo medico (nel testo o nel PDF allegato). Altre si aggiungono dalla pagina («📮 Altri indirizzi»).
+FPM_PIATTAFORME = ["noreply@evolu-s.it"]
 FPM_RICERCA_OGNI = 20                     # minuti: aprendo la pagina si cerca da solo se è passato almeno questo
 
 FPM_CATEGORIE = [   # (chiave, etichetta, colore, parole) — l'ordine è la priorità
@@ -65,6 +68,7 @@ def fpm_pulisci(testo):
     if m and m.start() > 0:
         t = t[:m.start()]
     t = _fpm_re.sub(r"(?s)\n—\nInviato dall'app «VitaMemo».*$", "", t)
+    t = _fpm_re.sub(r"(?i)#*\s*Attenzione: questo messaggio è stato generato automaticamente\.[^\n]*\n?", "", t)     # avviso fisso delle piattaforme
     t = _fpm_re.sub(r"\n{3,}", "\n\n", t)
     return t.strip()[:8000]
 
@@ -109,9 +113,18 @@ def fpm_leggi_messaggio(grezzo, mio_indirizzo=""):
                 html_t = (parte.get_payload(decode=True) or b"").decode("utf-8", "replace")
     corpo = testo or _fpm_html_a_testo(html_t)
     mio = (mio_indirizzo or "").lower()
+    testo_all = ""
+    for nome_a, tipo_a, dati_a in allegati:                                  # il testo dei PDF (nome del paziente, farmaci): per capire di chi è e per cercare
+        if tipo_a == "application/pdf" and len(testo_all) < 6000:
+            try:
+                import pymupdf as _fpm_pdf
+                with _fpm_pdf.open(stream=dati_a, filetype="pdf") as doc_:
+                    testo_all += "\n".join(pg_.get_text() for pg_ in list(doc_)[:3])[:3000] + "\n"
+            except Exception:
+                pass
     return {"message_id": str(m.get("Message-ID") or "").strip(), "da": da[0] if da else "", "nome_da": nome_da, "a": a_,
             "inviato": bool(mio and da and da[0] == mio), "data": quando, "oggetto": str(m.get("Subject") or "").strip(),
-            "testo": fpm_pulisci(corpo), "allegati": allegati}
+            "testo": fpm_pulisci(corpo), "testo_allegati": _fpm_re.sub(r"[ \t]+", " ", testo_all).strip()[:6000], "allegati": allegati}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -123,7 +136,7 @@ def fpm_automatica(msg):
     o = (msg.get("oggetto") or "").lower()
     if msg.get("inviato"):
         return False
-    return ("promemoria" in t[:80] and ("richieste" in t or "evase" in t)) or "risposta automatica" in t or "auto-reply" in o or "risposta automatica" in o
+    return bool(_fpm_re.match(r"\s*promemoria\b", t) and _fpm_re.search(r"evase|verranno evase|entro \d+ giorni", t)) or "risposta automatica" in t or "auto-reply" in o or "risposta automatica" in o
 
 
 def fpm_oggetto_pulito(o):
@@ -184,7 +197,7 @@ def fpm_persone(testo, profili, mio_pid=None):
 
 def _fpm_senza_firma(m, profili, mio_pid):
     """Il testo per capire di chi si parla: nei TUOI messaggi tolgo la firma (il tuo nome in fondo non vuol dire «parlo di me»)."""
-    t = m.get("testo") or ""
+    t = (m.get("testo") or "") + ("\n" + m["testo_allegati"] if m.get("testo_allegati") else "")
     if m.get("inviato"):
         righe = t.split("\n")
         for i_, r_ in enumerate(righe):
@@ -198,14 +211,31 @@ def _fpm_senza_firma(m, profili, mio_pid):
     return t
 
 
-def fpm_conversazioni(arch, indirizzi, profili, mio_pid=None, miei=()):
+def fpm_del_medico(m, diretti, piattaforme, cognome):
+    """Il messaggio è della corrispondenza con il medico? Indirizzi suoi: sempre. Piattaforme (usate da tanti medici): solo col suo cognome."""
+    if m.get("escluso"):
+        return False
+    if m.get("da") in diretti or set(m.get("a") or []) & diretti:
+        return True
+    if m.get("da") in piattaforme:
+        return not cognome or cognome in ((m.get("testo") or "") + " " + (m.get("testo_allegati") or "")).lower()
+    return False
+
+
+def fpm_cognome(d_medico):
+    parti = [x for x in _fpm_re.split(r"[\s.]+", str(d_medico.get("nome") or "").lower()) if len(x) > 2 and x not in ("dott", "dottssa", "dottoressa", "dottore", "dr", "drssa")]
+    return parti[-1] if parti else ""
+
+
+def fpm_conversazioni(arch, indirizzi, profili, mio_pid=None, miei=(), piattaforme=(), cognome=""):
     """Raggruppa i messaggi in conversazioni (filo di Gmail, se no stesso oggetto pulito): categoria, persone, appuntamenti, numeri.
     miei = i tuoi indirizzi: un messaggio che parte da uno di questi è TUO (anche se la casella collegata non lo sapeva)."""
     indirizzi = {x.lower() for x in indirizzi if x}
+    piattaforme = {x.lower() for x in piattaforme if x} - indirizzi
     miei = {x.lower() for x in miei if x} - indirizzi
     msgs = []
     for m in (arch.get("messaggi") or []):
-        if m.get("da") in indirizzi or set(m.get("a") or []) & indirizzi:
+        if fpm_del_medico(m, indirizzi, piattaforme, cognome):
             m = dict(m)
             if m.get("da") in miei:
                 m["inviato"], m["automatica"] = True, False
@@ -321,7 +351,7 @@ def _fpm_gmail_cerca(indirizzi, gia):
             pass
 
 
-def fpm_aggiorna(indirizzi):
+def fpm_aggiorna(indirizzi, piattaforme=(), cognome=""):
     """Cerca i messaggi nuovi e li archivia. Ritorna (nuovi, messaggio di errore o '')."""
     indirizzi = sorted({x.strip().lower() for x in indirizzi if x and "@" in x})
     if not indirizzi:
@@ -342,6 +372,10 @@ def fpm_aggiorna(indirizzi):
         try:
             x = fpm_leggi_messaggio(grezzo, mio)
         except Exception:
+            continue
+        piat = {p_.lower() for p_ in piattaforme}
+        if x.get("da") in piat and cognome and cognome not in ((x.get("testo") or "") + " " + (x.get("testo_allegati") or "")).lower():
+            nuovi.append({"id": gm, "da": x.get("da"), "data": x.get("data"), "escluso": True, "a": []})   # di un altro medico: solo «già visto»
             continue
         allegati = []
         for nome, mime, dati in x.pop("allegati"):
@@ -370,7 +404,7 @@ def fpm_aggiorna(indirizzi):
         carica_dati.clear()
     except Exception:
         pass
-    return len(nuovi), (f"{troppo} allegati sono troppo grandi (oltre 8 MB): aprili da Gmail." if troppo else "")
+    return sum(1 for x in nuovi if not x.get("escluso")), (f"{troppo} allegati sono troppo grandi (oltre 8 MB): aprili da Gmail." if troppo else "")
 
 
 def _fpm_salva_correzione(chiave, categoria=None, persone=None):
@@ -403,7 +437,15 @@ def _fpm_segna_archiviato(mid, fid, pid_dest):
 
 
 def fpm_indirizzi(d_medico):
-    return [x for x in (d_medico.get("email"), (d_medico.get("sostituto") or {}).get("email")) if x]
+    """Gli indirizzi DIRETTI del medico (suo e del sostituto)."""
+    return [x.strip().lower() for x in (d_medico.get("email"), (d_medico.get("sostituto") or {}).get("email")) if x]
+
+
+def fpm_altri(d_medico, arch=None):
+    """Piattaforme e indirizzi aggiunti da te per questo medico (si ricordano per la sua email: valgono per tutte le persone con lo stesso medico)."""
+    arch = arch if arch is not None else fpm_archivio()
+    agg = ((arch.get("altri_indirizzi") or {}).get(str(d_medico.get("email") or "").lower()) or [])
+    return sorted({x.lower() for x in FPM_PIATTAFORME + list(agg) if x} - set(fpm_indirizzi(d_medico)))
 
 
 def fpm_nuovi(pid, d_medico):
@@ -412,8 +454,9 @@ def fpm_nuovi(pid, d_medico):
     if not arch.get("messaggi"):
         return 0
     visto = (arch.get("visti") or {}).get(str(pid)) or ""
-    ind = {x.lower() for x in fpm_indirizzi(d_medico)}
-    return sum(1 for m in arch["messaggi"] if m.get("da") in ind and not m.get("automatica") and (m.get("data") or "") > visto[:16])
+    ind, piat, cog = set(fpm_indirizzi(d_medico)), set(fpm_altri(d_medico, arch)), fpm_cognome(d_medico)
+    return sum(1 for m in arch["messaggi"] if (m.get("da") in ind or (m.get("da") in piat and fpm_del_medico(m, ind, piat, cog)))
+               and not m.get("automatica") and (m.get("data") or "") > visto[:16])
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -475,9 +518,13 @@ def fpm_pagina(pid):
     st.subheader("📬 Comunicazioni con " + chi + (f" · {d_medico['nome']}" if d_medico.get("nome") else ""))
     st.markdown(_FPM_CSS, unsafe_allow_html=True)
     indirizzi = fpm_indirizzi(d_medico)
-    st.caption("Le email scambiate con " + chi + (" e con il sostituto" if len(indirizzi) > 1 else "") + ", cercate nella tua casella Gmail (" +
-               ", ".join(indirizzi) + "), in **sola lettura**: nella posta non si cancella e non si sposta niente.")
     arch = fpm_archivio()
+    altri = fpm_altri(d_medico, arch)
+    cognome = fpm_cognome(d_medico)
+    st.caption("Le email scambiate con " + chi + (" e con il sostituto" if len(indirizzi) > 1 else "") + ", cercate nella tua casella Gmail (" +
+               ", ".join(indirizzi + altri) + "), in **sola lettura**: nella posta non si cancella e non si sposta niente."
+               + (f" Dalle piattaforme prendo solo i messaggi firmati **{cognome.capitalize()}**." if altri and cognome else ""))
+    _fpm_altri_ui(d_medico, arch, cognome)
     # ---- ricerca automatica (se è passato un po') e a richiesta
     try:
         ultimo = _fpm_dt.fromisoformat(arch.get("ultimo_controllo") or "2000-01-01")
@@ -489,7 +536,7 @@ def fpm_pagina(pid):
     if cerca or (not st.session_state.get("fpm_cercato_" + pid) and _fpm_dt.now() - ultimo > _fpm_td(minutes=FPM_RICERCA_OGNI)):
         st.session_state["fpm_cercato_" + pid] = True
         with st.spinner("Cerco nella tua posta le email con " + chi + "…"):
-            n, err = fpm_aggiorna(indirizzi)
+            n, err = fpm_aggiorna(indirizzi + altri, altri, cognome)
         if err and not n:
             st.warning(err)
         else:
@@ -503,7 +550,8 @@ def fpm_pagina(pid):
         miei.append(carica_dati(crea_archivio(), st.session_state["percorso"]).get("avviso_email"))
     except Exception:
         pass
-    conv = fpm_conversazioni(arch, indirizzi, profili, mio_pid, miei)
+    miei_s = {x.lower() for x in miei if x}
+    conv = fpm_conversazioni(arch, indirizzi, profili, mio_pid, miei, altri, cognome)
     if not conv:
         st.info("Ancora nessuna email con " + chi + " nella tua posta. Quando le scrivi (anche da qui, con «✉️ Scrivi un messaggio») o ti risponde, "
                 "la conversazione compare qui da sola.")
@@ -539,14 +587,15 @@ def fpm_pagina(pid):
             continue
         if cerca_t.strip():
             q = cerca_t.strip().lower()
-            if not any(q in (m.get("testo") or "").lower() or q in (m.get("oggetto") or "").lower() or any(q in (a.get("nome") or "").lower() for a in m.get("allegati") or []) for m in c["messaggi"]):
+            if not any(q in (m.get("testo") or "").lower() or q in (m.get("oggetto") or "").lower() or q in (m.get("testo_allegati") or "").lower() or any(q in (a.get("nome") or "").lower() for a in m.get("allegati") or []) for m in c["messaggi"]):
                 continue
         if not auto and c["automatiche"] == len(c["messaggi"]):
             continue
         sel.append(c)
     st.caption(f"**{len(sel)}** conversazioni" + (f" su {len(conv)}" if len(sel) != len(conv) else "") + " · dalla più recente")
     ind = {x.lower() for x in indirizzi}
-    ultimo_suo = max((m.get("data") or "" for m in arch.get("messaggi") or [] if m.get("da") in ind and not m.get("automatica")), default="")
+    ultimo_suo = max((m.get("data") or "" for m in arch.get("messaggi") or [] if fpm_del_medico(m, ind, set(altri), cognome) and m.get("da") not in miei_s
+                      and not m.get("automatica")), default="")
     if ultimo_suo and ultimo_suo > ((arch.get("visti") or {}).get(str(pid)) or "")[:16]:
         _fpm_segna_visto(pid)                                                  # solo se c'è qualcosa di nuovo (niente salvataggi a ogni tocco)
     for i, c in enumerate(sel[:60]):
@@ -570,6 +619,8 @@ def _fpm_conversazione(c, _pos, profili, nomi, femmina, auto, pid):
         for j, m in enumerate(msgs):
             classe = "auto" if m.get("automatica") else ("io" if m.get("inviato") else "lei")
             chi = "🤖 Risposta automatica dello studio" if classe == "auto" else ("Tu" if classe == "io" else (m.get("nome_da") or ("La dottoressa" if femmina else "Il dottore")))
+            if classe == "lei" and m.get("da") and m.get("da") not in {x.lower() for x in fpm_indirizzi(_fpm_medico_corrente(pid))}:
+                chi = "📨 " + (m.get("nome_da") or m.get("da")) + " (messaggio automatico per conto " + ("della dottoressa" if femmina else "del dottore") + ")"
             st.markdown(f"<div class='fpm-msg {classe}'><div class='h'>{_fpm_html.escape(chi)} · {_fpm_quando(m.get('data'))}</div>"
                         f"{_fpm_html.escape(m.get('testo') or '(nessun testo)')}</div>", unsafe_allow_html=True)
             for k_, a in enumerate(m.get("allegati") or []):
@@ -628,6 +679,49 @@ def _fpm_allegato(m, a, k, c, profili, nomi):
             st.session_state["fa_profilo"] = dest
             st.session_state["sp_modulo"] = {"vista": "docsan", "pid": dest}
             st.rerun()
+
+
+def _fpm_medico_corrente(pid):
+    try:
+        return next((p.get("dottore") or {} for p in _fa_profili(_fa_dati()) if p["id"] == pid), {})
+    except Exception:
+        return {}
+
+
+def _fpm_altri_ui(d_medico, arch, cognome):
+    """📮 Gli altri indirizzi da cui ti scrive il medico (piattaforme per ricette, segreteria): si aggiungono e si tolgono qui."""
+    chiave = str(d_medico.get("email") or "").lower()
+    agg = list((arch.get("altri_indirizzi") or {}).get(chiave) or [])
+    with st.expander(f"📮 Altri indirizzi da cui ti scrive ({len(FPM_PIATTAFORME) + len(agg)})"):
+        st.caption("Per esempio la piattaforma che manda i promemoria delle ricette o la segreteria dello studio. Da questi indirizzi prendo **solo** i messaggi "
+                   + (f"che portano il nome **{cognome.capitalize()}**" if cognome else "del tuo medico") + " (nel testo o nel PDF allegato): così non entrano quelli di altri medici.")
+        for x in FPM_PIATTAFORME:
+            st.markdown(f"• {_fpm_html.escape(x)} · _sempre incluso_")
+        for x in agg:
+            c1, c2 = st.columns([5, 1], gap="small", vertical_alignment="center")
+            c1.markdown(f"• {_fpm_html.escape(x)}")
+            if c2.button("🗑️", key="fpm_tog_" + _fpm_hl.md5(x.encode()).hexdigest()[:8], help="Togli questo indirizzo"):
+                def _fn(d, x=x):
+                    lst = d.setdefault("altri_indirizzi", {}).setdefault(chiave, [])
+                    if x in lst:
+                        lst.remove(x)
+                salva_file(_fpm_percorso(), _fn, "Salute: indirizzo del medico tolto")
+                st.rerun()
+        nuovo = st.text_input("Aggiungi un indirizzo email", key="fpm_nuovo_ind", placeholder="es. segreteria@studiomedico.it")
+        if st.button("➕ Aggiungi e cerca", key="fpm_agg_ind", width="stretch"):
+            n_ = nuovo.strip().lower()
+            if not _fpm_re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", n_):
+                st.error("Non sembra un indirizzo email: controlla.")
+            elif n_ in fpm_indirizzi(d_medico) or n_ in FPM_PIATTAFORME or n_ in agg:
+                st.info("Questo indirizzo c'è già.")
+            else:
+                def _fn(d, n_=n_):
+                    d.setdefault("altri_indirizzi", {}).setdefault(chiave, []).append(n_)
+                    d["ultimo_controllo"] = "2000-01-01T00:00:00"                 # si cerca subito
+                salva_file(_fpm_percorso(), _fn, "Salute: indirizzo del medico aggiunto")
+                for k_ in [k_ for k_ in st.session_state if str(k_).startswith("fpm_cercato_")]:
+                    st.session_state.pop(k_, None)
+                st.rerun()
 
 
 # ---------------------------------------------------------------------------------------------------------------------
