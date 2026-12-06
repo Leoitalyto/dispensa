@@ -1,0 +1,17 @@
+name: Sposta le etichette di ripristino sulla storia pulita (una volta sola)
+on:
+  push:
+    paths: [".github/workflows/sposta_etichette.yml"]
+permissions:
+  contents: write
+jobs:
+  sposta:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          git tag -f ripristino-03-11-2026 e7e2020c5a588f276fd120ebf3cbcb5c8c3e13b0
+          git tag -f ripristino-31-10-2026 81134bfff9fca4d8eb521038837c7358415cc5a1
+          git push -f origin refs/tags/ripristino-03-11-2026 refs/tags/ripristino-31-10-2026
