@@ -26,9 +26,10 @@ def leggi_utenti():
 
 def esci():
     try:
-        dimentica_codice(st.query_params.get("k"))       # questo telefono non resta più ricordato
+        dimentica_codice(codice_ricordato())             # questo telefono non resta più ricordato
     except Exception:
         pass
+    dimentica_su_telefono()                              # e il cookie del telefono si cancella
     for k in ("sess", "percorso", "k_provato", "pw_mostrata"):
         st.session_state.pop(k, None)
     st.query_params.clear()
@@ -38,8 +39,8 @@ def entra(accesso, ricorda=False):
     st.session_state["sess"] = accesso
     st.session_state["percorso"] = f"dispense/{accesso['uid']}.json"
     if ricorda and accesso.get("uid") != "prova":
-        try:                                            # nel link va un codice casuale, MAI la password
-            st.query_params["k"] = crea_codice_ricordami(accesso)
+        try:                                            # codice casuale, MAI la password: va nel cookie del telefono, non nell'indirizzo
+            ricorda_su_telefono(crea_codice_ricordami(accesso))
         except Exception:
             pass
     utenti = leggi_utenti() if accesso["uid"] != "prova" else []
@@ -94,8 +95,9 @@ if not sess:
         st.stop()
     if st.session_state.get("avviso_login"):
         st.warning(t(st.session_state.pop("avviso_login")))
-    # accesso automatico dal link salvato su questo telefono
-    k = st.query_params.get("k")
+    ricordami_cancella_cookie()                         # appena usciti: il cookie del telefono si cancella
+    # accesso automatico: il codice salvato su questo telefono (cookie; i telefoni ricordati prima del 06/12/2026 lo hanno ancora nel link)
+    k = codice_ricordato()
     if k and not st.session_state.get("k_provato"):
         st.session_state["k_provato"] = True
         if not troppi_tentativi():
@@ -112,6 +114,9 @@ if not sess:
                     st.rerun()
             segna_errore()
         st.query_params.clear()
+        st.session_state["_ric_k_cancella"] = True          # codice non più valido (password cambiata): il telefono lo dimentica
+        st.session_state["_ric_uscito"] = True
+        ricordami_cancella_cookie()
         st.warning(t("L'accesso salvato non è più valido: scrivi la tua password."))
     selettore_lingua("accesso")
     st.caption(t("Tieni sotto controllo scorte, scadenze e allergeni: fotografa il codice a barre e l'app compila i dati del prodotto."))
@@ -154,6 +159,11 @@ if not e_admin and sess.get("uid") != "prova" and not st.session_state.get("pw_p
         schermata_primo_accesso()
         st.stop()
 
+try:
+    ricordami_scrivi_cookie()                       # il codice «ricordami» nel cookie del telefono, mai nell'indirizzo
+except Exception:
+    pass
+
 with st.sidebar:
     st.header("👤 " + (t("Amministratore") if e_admin and utente == "Amministratore" else utente))
     if e_admin:
@@ -165,6 +175,7 @@ with st.sidebar:
         try:                                               # se hai perso un telefono: nessuno entra più con il vecchio link
             salva_file(ACCESSI_FILE, lambda d, u=sess["uid"]: d.__setitem__("t", {k: v for k, v in (d.get("t") or {}).items() if v.get("uid") != u}), "Accessi ricordati tolti")
             st.query_params.pop("k", None)
+            st.session_state.pop("_ric_k_scritto", None)
             st.toast(t("Fatto: dovrai scrivere di nuovo la password sugli altri telefoni."))
         except Exception as e:
             st.error(t("Non ci sono riuscito ({e}). Riprova.", e=type(e).__name__))

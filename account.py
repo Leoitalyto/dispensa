@@ -41,9 +41,9 @@ def salva_nuova_password(uid, nuova):
                 x["pw_cambiata"] = adesso().isoformat(timespec="minutes")
     salva_file("utenti.json", aggiorna, "Password cambiata")
     st.session_state["sess"] = dict(st.session_state["sess"], h=h)
-    if st.query_params.get("k"):                       # l'accesso ricordato su questo telefono segue la nuova password (con un codice nuovo)
+    if codice_ricordato():                             # l'accesso ricordato su questo telefono segue la nuova password (con un codice nuovo, nel cookie)
         try:
-            st.query_params["k"] = crea_codice_ricordami(st.session_state["sess"])
+            ricorda_su_telefono(crea_codice_ricordami(st.session_state["sess"]))
         except Exception:
             pass
 

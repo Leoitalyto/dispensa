@@ -372,7 +372,7 @@ def _scheda_fonti():
         st.caption("Ultimo aggiornamento: " + ultimo.replace("T", " "))
     for f in fonti:
         c1, c2 = st.columns([5, 2])
-        c1.markdown(f"**{f.get('negozio', '')}** · {f.get('citta', '')}  \n<small>{html.escape(f.get('url', ''))}</small>", unsafe_allow_html=True)
+        c1.markdown(f"**{html.escape(f.get('negozio', ''))}** · {html.escape(f.get('citta', ''))}  \n<small>{html.escape(f.get('url', ''))}</small>", unsafe_allow_html=True)   # testo scritto dagli utenti: sempre neutralizzato
         if c2.button("🗑️", key=f"fontedel_{f['id']}", width="stretch"):
             salva_offerte(lambda d, fid=f["id"]: d.__setitem__("fonti", [x for x in d.get("fonti", []) if x.get("id") != fid]), "Fonte tolta")
             st.rerun()

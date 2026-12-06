@@ -640,6 +640,88 @@ def dimentica_codice(codice):
         pass
 
 
+# ---------- dal 06/12/2026 il codice «ricordami» sta in un COOKIE del browser, non più nell'indirizzo della pagina ----------
+# Prima stava nel link (?k=…): chi copiava o condivideva il link (anche col pulsante «Share» di Streamlit) dava l'accesso al proprio account.
+# Ora: il telefono tiene il codice in un cookie (vm_k, 180 giorni, Secure, SameSite=Lax); l'indirizzo resta pulito.
+# I telefoni ricordati PRIMA (link o icona con ?k=…) entrano come sempre: il codice passa da solo nel cookie e sparisce dall'indirizzo.
+RIC_COOKIE = "vm_k"
+
+
+def codice_ricordato():
+    """Il codice «ricordami» di questo telefono: prima dal cookie, poi da questa sessione, infine (telefoni vecchi) dall'indirizzo."""
+    if st.session_state.get("_ric_uscito"):                          # dopo «Esci» il cookie di questa sessione non vale più
+        return None
+    c = None
+    try:
+        c = st.context.cookies.get(RIC_COOKIE)
+    except Exception:
+        c = None
+    return c or st.session_state.get("_ric_k_mem") or st.query_params.get("k")
+
+
+def _ric_cookie_js(valore, secondi):
+    v = json.dumps(f"{RIC_COOKIE}={valore}; Max-Age={int(secondi)}; Path=/; Secure; SameSite=Lax")
+    return ("try{document.cookie=" + v + ";}catch(e){}"
+            "try{var u=new URL(location.href);if(u.searchParams.has('k')){u.searchParams.delete('k');history.replaceState(history.state,'',u.toString());}}catch(e){}")
+
+
+def ricorda_su_telefono(codice):
+    """Da chiamare dopo crea_codice_ricordami(): il codice va nel cookie (alla prossima pagina disegnata) e mai nell'indirizzo."""
+    st.session_state["_ric_k_mem"] = codice
+    st.session_state["_ric_k_scrivi"] = codice
+    st.session_state.pop("_ric_uscito", None)
+    try:
+        st.query_params.pop("k", None)
+    except Exception:
+        pass
+
+
+def ricordami_scrivi_cookie():
+    """Chiamata a ogni pagina disegnata dopo l'accesso: scrive il cookie quando serve (una volta), toglie ?k= dall'indirizzo."""
+    ss = st.session_state
+    da_url = st.query_params.get("k")
+    if da_url and str(da_url).startswith("t1.") and not ss.get("_ric_k_scrivi") and ss.get("sess", {}).get("uid") not in (None, "prova"):
+        ss["_ric_k_scrivi"] = da_url                                 # telefono ricordato col vecchio link: il codice passa nel cookie
+        ss["_ric_k_mem"] = da_url
+    try:
+        nel_cookie = st.context.cookies.get(RIC_COOKIE)
+    except Exception:
+        nel_cookie = None
+    cod = ss.get("_ric_k_scrivi")
+    if cod and cod != nel_cookie and ss.get("_ric_k_scritto") != cod and "_inietta" in globals():
+        ss["_ric_k_scritto"] = cod
+        try:
+            _inietta(_ric_cookie_js(cod, ACCESSI_GIORNI * 86400))   # noqa: F821
+        except Exception:
+            ss.pop("_ric_k_scritto", None)
+    if da_url:
+        try:
+            st.query_params.pop("k", None)                          # l'indirizzo non porta mai il codice
+        except Exception:
+            pass
+
+
+def dimentica_su_telefono():
+    """«Esci»: questo telefono non è più ricordato (cookie cancellato, niente codice nell'indirizzo)."""
+    for k in ("_ric_k_mem", "_ric_k_scrivi", "_ric_k_scritto"):
+        st.session_state.pop(k, None)
+    st.session_state["_ric_k_cancella"] = True
+    st.session_state["_ric_uscito"] = True
+    try:
+        st.query_params.pop("k", None)
+    except Exception:
+        pass
+
+
+def ricordami_cancella_cookie():
+    """Chiamata nella pagina della password: se si è appena usciti, cancella il cookie del telefono."""
+    if st.session_state.pop("_ric_k_cancella", False) and "_inietta" in globals():
+        try:
+            _inietta(_ric_cookie_js("", 0))                         # noqa: F821
+        except Exception:
+            pass
+
+
 def cerca_accesso(pw, utenti):
     h = hash_password(pw)
     pa = password_admin()

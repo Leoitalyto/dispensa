@@ -421,7 +421,7 @@ def dm_sm_url_accesso():
 
     def _f(d):
         p = {k: v for k, v in (d.get("attesa") or {}).items() if v.get("scade", 0) > _dm_time.time()}
-        p[stato] = {"uid": uid, "scade": _dm_time.time() + 900, "k": st.query_params.get("k") or ""}
+        p[stato] = {"uid": uid, "scade": _dm_time.time() + 900}       # niente codice «ricordami» nei dati: al ritorno lo porta il cookie del telefono
         d["attesa"] = p
     salva_file("domotica/accessi_in_attesa.json", _f, "Domotica: accesso BTicino in corso")
     return DM_SM_AUTH + "?" + _dm_up.urlencode({"client_id": conf["client_id"], "response_type": "code", "redirect_uri": conf["redirect_uri"], "state": stato})
@@ -467,9 +467,10 @@ def dm_sm_ritorno():
         k = (st.session_state.pop("_dm_sm_esito", None) or {}).get("k")
         st.session_state.pop("_dm_sm_tok_" + _dm_uid_dati(), None)
         st.query_params.clear()
-        if k:
-            st.query_params["k"] = k                                    # si rientra senza riscrivere la password (accesso ricordato)
-        st.rerun()
+        if k and str(k).startswith("t1."):                          # collegamenti partiti prima del 06/12/2026: il codice vale per questa sessione
+            st.session_state["_ric_k_mem"] = k
+            st.session_state.pop("k_provato", None)
+        st.rerun()                                                  # altrimenti si rientra col cookie «ricordami» del telefono
     st.stop()
 
 
