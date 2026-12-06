@@ -555,10 +555,10 @@ def _lm_impostazioni(m):
             nome = st.text_input("Il tuo nome e cognome (come va scritto sul modulo)", value=imp.get("nome") or _lm_nome_mio(), key="lm_i_nome")
             cant = st.text_input("Cantiere / Settore", value=imp.get("cantiere", ""), key="lm_i_cant")
             st.markdown("**💬 Responsabile (a cui li mandi di solito)**")
-            rn = st.text_input("Nome", value=resp.get("nome") or "", key="lm_i_rn")
+            rn = st.text_input("Nome", value=resp.get("nome") or "", key="lm_i_rn", placeholder="es. Mario Rossi")
             rc = st.text_input("Cellulare WhatsApp (con prefisso, es. 39 333 1234567)", value=resp.get("cell", ""), key="lm_i_rc")
             st.markdown("**✉️ Altri, solo se serve (facoltativo)**")
-            ae = st.text_input("Email (es. della segreteria)", value=imp.get("email_altri", ""), key="lm_i_ae", placeholder="segreteria@azienda.it")
+            ae = st.text_input("Email (es. della segreteria)", value=imp.get("email_altri", ""), key="lm_i_ae", placeholder="es. segreteria@azienda.it")
             if st.form_submit_button("💾 Salva", type="primary", width="stretch"):
                 def _fn(mm):
                     mm["impostazioni"].update({"nome": nome.strip(), "cantiere": cant.strip(), "email_altri": ae.strip(),
