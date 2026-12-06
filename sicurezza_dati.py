@@ -623,7 +623,8 @@ def bk_ui_cifratura(elenco):
     err = ss.pop("cif_errore", None)
     if err:
         st.error("🔐 " + err)
-    st.markdown("**Cos'è.** Con la cifratura i tuoi **documenti** (anche quelli sanitari) e le **email archiviate** del medico e dell'amministrazione "
+    st.markdown("**Cos'è.** Con la cifratura **tutti i dati personali** (documenti anche sanitari, email del medico e dell'amministrazione, "
+                "le schede di ogni utente con dispensa, farmacia, allergie, conti e casa, la famiglia, gli utenti, la chat e i messaggi) "
                 "si salvano su GitHub **chiusi a chiave**: chi riuscisse a vedere l'archivio dei dati senza la chiave leggerebbe solo lettere a caso. "
                 "Nell'app non cambia niente: li apre da sola. La chiave sta **solo** nei Secrets (Streamlit e GitHub) e dove la conservi tu.")
     if stato == "errata":
@@ -664,7 +665,7 @@ def bk_ui_cifratura(elenco):
                    "Se chiudi la pagina senza averla copiata, nessun problema: premendo di nuovo «Crea la chiave» ne nasce una nuova.")
         return
     # --- attiva
-    st.success("🔒 **Cifratura attiva.** I documenti e le email nuovi si salvano chiusi a chiave.")
+    st.success("🔒 **Cifratura attiva.** I dati personali si salvano chiusi a chiave.")
     tutti = sorted(p for p, _ in elenco if cif_serve(p) and p.endswith(".json"))
     pos = int(ss.get("cif_pos", 0) or 0)
     fatti = ss.get("cif_tot") or {"chiusi": 0, "gia": 0, "errori": []}
@@ -672,7 +673,7 @@ def bk_ui_cifratura(elenco):
         st.success(f"✅ Tutti i file già salvati sono chiusi a chiave ({fatti['chiusi']} appena chiusi, {fatti['gia']} lo erano già).")
         if fatti["errori"]:
             st.warning(f"{len(fatti['errori'])} file non sono riuscito a chiuderli (stavano cambiando proprio in quel momento): premi di nuovo per riprovare.")
-    st.markdown(f"**I file salvati prima di oggi** ({len(tutti)} tra documenti ed email) possono essere ancora in chiaro. "
+    st.markdown(f"**I file salvati prima di oggi** ({len(tutti)} tra schede, documenti ed email) possono essere ancora in chiaro. "
                 "Il pulsante li chiude a chiave tutti (quelli già chiusi li salta). Puoi premerlo quando vuoi: non cancella niente.")
     st.caption("Le versioni vecchie restano nella **storia** dell'archivio su GitHub, in chiaro (è il modo in cui GitHub tiene i salvataggi). "
                "Toglierle è un'operazione che non si può annullare: si fa a parte, solo se lo chiedi tu.")

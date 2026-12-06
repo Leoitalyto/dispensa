@@ -8,13 +8,14 @@ class Conflitto(Exception):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# CIFRATURA DEI DOCUMENTI E DELLE EMAIL (D1). Se nei Secrets c'è «chiave_documenti», i file delle cartelle qui sotto si salvano su GitHub chiusi a chiave
+# CIFRATURA DEI DATI PERSONALI (D1: documenti, email, schede di ogni utente, famiglia, utenti, chat e messaggi). Se nei Secrets c'è «chiave_documenti», i file delle cartelle qui sotto si salvano su GitHub chiusi a chiave
 # (compressi e poi cifrati con Fernet = AES-128 + firma HMAC): chi vedesse l'archivio dati senza la chiave legge solo lettere a caso. L'app li apre da sola.
 # Senza chiave tutto resta come prima (in chiaro). I file vecchi in chiaro si leggono sempre: si chiudono a chiave con «🔐 Cifratura» in Utilità → Sicurezza dati.
 # ---------------------------------------------------------------------------------------------------------------------
 import zlib as _cif_zlib
 
-CIF_CARTELLE = ("documenti/", "posta_medico/", "posta_amm/", "posta/")
+CIF_CARTELLE = ("documenti/", "posta_medico/", "posta_amm/", "posta/", "dispense/", "famiglia/", "modelli_lavoro/")
+CIF_FILE = ("utenti.json", "chat.json", "messaggi.json", "condivisioni.json")      # utenti, chat, messaggi e condivisioni
 
 
 class ChiaveDocumentiErrata(RuntimeError):
@@ -50,7 +51,8 @@ def cif_stato():
 
 
 def cif_serve(nome):
-    return str(nome or "").startswith(CIF_CARTELLE)
+    n = str(nome or "")
+    return n.startswith(CIF_CARTELLE) or n in CIF_FILE
 
 
 def cif_e_chiuso(dati):
@@ -85,6 +87,14 @@ def cif_apri(nome, dati):
     if dati.get("z"):
         b = _cif_zlib.decompress(b)
     return json.loads(b.decode("utf-8") or "{}")
+
+
+def cif_avviso():
+    """Riquadro rosso in cima se un file chiuso a chiave non si è aperto (chiave mancante o sbagliata). I dati NON si perdono."""
+    e = st.session_state.pop("cif_errore", None)
+    if e:
+        st.error("🔐 " + t("Alcuni dati chiusi a chiave non si aprono") + ": " + str(e) + " "
+                 + t("Chi gestisce l'app deve controllare «chiave_documenti» nei Secrets di Streamlit. Nel frattempo non si salva nulla sopra quei dati."))
 
 
 def _cif_segnala(nome, e):

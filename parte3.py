@@ -136,6 +136,7 @@ if not sess:
             segna_errore()
             time.sleep(1)
             st.error(t("Password non corretta."))
+            cif_avviso()
     st.caption(t("Non hai una password? Chiedila a chi gestisce la dispensa."))
     st.stop()
 
@@ -161,6 +162,10 @@ if not e_admin and sess.get("uid") != "prova" and not st.session_state.get("pw_p
 
 try:
     ricordami_scrivi_cookie()                       # il codice «ricordami» nel cookie del telefono, mai nell'indirizzo
+except Exception:
+    pass
+try:
+    cif_avviso()                                    # chiave dei dati mancante o sbagliata: lo si vede subito, in cima
 except Exception:
     pass
 
