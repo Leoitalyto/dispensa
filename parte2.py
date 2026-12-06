@@ -7,6 +7,93 @@ class Conflitto(Exception):
     pass
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# CIFRATURA DEI DOCUMENTI E DELLE EMAIL (D1). Se nei Secrets c'è «chiave_documenti», i file delle cartelle qui sotto si salvano su GitHub chiusi a chiave
+# (compressi e poi cifrati con Fernet = AES-128 + firma HMAC): chi vedesse l'archivio dati senza la chiave legge solo lettere a caso. L'app li apre da sola.
+# Senza chiave tutto resta come prima (in chiaro). I file vecchi in chiaro si leggono sempre: si chiudono a chiave con «🔐 Cifratura» in Utilità → Sicurezza dati.
+# ---------------------------------------------------------------------------------------------------------------------
+import zlib as _cif_zlib
+
+CIF_CARTELLE = ("documenti/", "posta_medico/", "posta_amm/", "posta/")
+
+
+class ChiaveDocumentiErrata(RuntimeError):
+    pass
+
+
+def _cif_fernet():
+    """La serratura (o None se la chiave non c'è). Una chiave scritta male NON fa salvare in chiaro: dà errore."""
+    k = segreto("chiave_documenti") if "segreto" in globals() else None
+    if not k:                                                        # incollata per sbaglio sotto un [gruppo] dei Secrets: la trovo lo stesso
+        try:
+            for _v in st.secrets.values():
+                if hasattr(_v, "get") and _v.get("chiave_documenti"):
+                    k = _v.get("chiave_documenti")
+                    break
+        except Exception:
+            pass
+    if not k:
+        return None
+    try:
+        from cryptography.fernet import Fernet
+        return Fernet(str(k).strip().strip('"').encode("ascii"))
+    except Exception:
+        raise ChiaveDocumentiErrata(t("La «chiave_documenti» nei Secrets è scritta male: ricopiala intera (44 caratteri, finisce con =) da dove l'hai conservata."))
+
+
+def cif_stato():
+    """'spenta', 'attiva' oppure 'errata'."""
+    try:
+        return "attiva" if _cif_fernet() else "spenta"
+    except ChiaveDocumentiErrata:
+        return "errata"
+
+
+def cif_serve(nome):
+    return str(nome or "").startswith(CIF_CARTELLE)
+
+
+def cif_e_chiuso(dati):
+    return isinstance(dati, dict) and dati.get("vmcif") == 1 and isinstance(dati.get("d"), str)
+
+
+def cif_chiudi(nome, dati):
+    """Prima di salvare: chiude a chiave (solo le cartelle riservate e solo se la chiave c'è)."""
+    if not cif_serve(nome) or not isinstance(dati, dict) or cif_e_chiuso(dati):
+        return dati
+    f = _cif_fernet()
+    if f is None:
+        return dati
+    grezzo = _cif_zlib.compress(json.dumps(dati, ensure_ascii=False).encode("utf-8"), 6)
+    return {"vmcif": 1, "z": 1, "d": f.encrypt(grezzo).decode("ascii")}
+
+
+def cif_apri(nome, dati):
+    """Dopo aver letto: apre (i file in chiaro passano come sono). Senza la chiave giusta: errore, MAI dati vuoti (si perderebbe il file al salvataggio)."""
+    if not cif_e_chiuso(dati):
+        return dati
+    try:
+        f = _cif_fernet()
+    except ChiaveDocumentiErrata:
+        raise
+    if f is None:
+        raise ChiaveDocumentiErrata(t("Questo file è chiuso a chiave ma nei Secrets manca «chiave_documenti»: rimettila (Streamlit → Settings → Secrets)."))
+    try:
+        b = f.decrypt(dati["d"].encode("ascii"))
+    except Exception:
+        raise ChiaveDocumentiErrata(t("Questo file è stato chiuso con un'altra chiave: in «chiave_documenti» serve quella di prima."))
+    if dati.get("z"):
+        b = _cif_zlib.decompress(b)
+    return json.loads(b.decode("utf-8") or "{}")
+
+
+def _cif_segnala(nome, e):
+    try:
+        st.session_state["cif_errore"] = str(e)
+    except Exception:
+        pass
+
+
 class ArchivioLocale:
     """File accanto all'app. ATTENZIONE: su Streamlit Cloud si cancellano quando l'app si riavvia."""
     permanente = False
@@ -17,11 +104,22 @@ class ArchivioLocale:
     def _percorso(self, nome):
         return os.path.join(self.cartella, *nome.split("/"))
 
-    def leggi_grezzo(self, nome):
+    def _leggi_crudo(self, nome):
         try:
             with open(self._percorso(nome), encoding="utf-8") as f:
-                return json.load(f)
+                return json.load(f), "locale"
         except (FileNotFoundError, json.JSONDecodeError):
+            return None, None
+
+    def _leggi_aperto(self, nome):
+        d, _ = self._leggi_crudo(nome)
+        return cif_apri(nome, d) if d is not None else {}
+
+    def leggi_grezzo(self, nome):
+        try:
+            return self._leggi_aperto(nome)
+        except ChiaveDocumentiErrata as e:
+            _cif_segnala(nome, e)
             return {}
 
     def leggi(self, nome):
@@ -32,7 +130,7 @@ class ArchivioLocale:
         percorso = self._percorso(nome)
         os.makedirs(os.path.dirname(percorso), exist_ok=True)
         with tempfile.NamedTemporaryFile("w", delete=False, dir=os.path.dirname(percorso), encoding="utf-8") as tmp:
-            json.dump(dati, tmp, ensure_ascii=False)
+            json.dump(cif_chiudi(nome, dati), tmp, ensure_ascii=False)
         os.replace(tmp.name, percorso)
 
     def _img_scrivi(self, nome, uri):
@@ -43,7 +141,8 @@ class ArchivioLocale:
         return (self.leggi_grezzo(nome) or {}).get("d")
 
     def modifica(self, nome, fn, messaggio=""):
-        dati = self.leggi(nome)
+        dati = self._leggi_aperto(nome)                              # chiave sbagliata: errore, non un file vuoto da sovrascrivere
+        dati = _img_risolvi(self, nome, dati) if "_img_risolvi" in globals() else dati
         fn(dati)
         self._scrivi_json(nome, _img_estrai(self, nome, dati) if "_img_estrai" in globals() else dati)
         return dati
@@ -296,6 +395,15 @@ class ArchivioGitHub:
         return f"https://api.github.com/repos/{self.repo}/contents/{nome}"
 
     def _leggi(self, nome):
+        dati_, sha = self._leggi_crudo(nome)
+        if dati_ is None:
+            return None, None
+        dati_ = cif_apri(nome, dati_)                                # chiuso a chiave → aperto (errore se manca la chiave giusta)
+        self._mem_metti(nome, dati_, sha)
+        return dati_, sha
+
+    def _leggi_crudo(self, nome):
+        """Il file com'è su GitHub (anche se chiuso a chiave), senza memoria."""
         par = {"ref": self.ramo} if self.ramo else None
         r = self.http.get(self._url(nome), headers=self.intest, params=par, timeout=20)
         if r.status_code == 404:
@@ -313,14 +421,17 @@ class ArchivioGitHub:
             dati_ = json.loads(grezzo.decode("utf-8"))
         except json.JSONDecodeError:
             dati_ = {}
-        self._mem_metti(nome, dati_, j["sha"])
         return dati_, j["sha"]
 
     def leggi_grezzo(self, nome):
         m = self._mem_leggi(nome)                                   # appena letto o scritto da noi: niente richiesta
         if m is not None:
             return m[0]
-        dati, _ = self._leggi(nome)
+        try:
+            dati, _ = self._leggi(nome)
+        except ChiaveDocumentiErrata as e:
+            _cif_segnala(nome, e)
+            return {}
         return dati if dati is not None else {}
 
     def leggi(self, nome):
@@ -356,7 +467,7 @@ class ArchivioGitHub:
 
             def _blob(item):
                 p_, u_ = item
-                rb = self.http.post(f"{api}/git/blobs", headers=self.intest, json={"content": json.dumps({"d": u_}, ensure_ascii=False), "encoding": "utf-8"}, timeout=60)
+                rb = self.http.post(f"{api}/git/blobs", headers=self.intest, json={"content": json.dumps(cif_chiudi(p_, {"d": u_}), ensure_ascii=False), "encoding": "utf-8"}, timeout=60)
                 rb.raise_for_status()
                 return p_, rb.json()["sha"]
             with ThreadPoolExecutor(max_workers=6) as ex:
@@ -390,13 +501,17 @@ class ArchivioGitHub:
         return fatti
 
     def _img_leggi(self, nome):
-        dati, _ = self._leggi(nome)
+        try:
+            dati, _ = self._leggi(nome)
+        except ChiaveDocumentiErrata as e:
+            _cif_segnala(nome, e)
+            return None
         self._mem_togli(nome)                                       # le foto hanno la loro memoria: non occupano quella dei dati
         return (dati or {}).get("d")
 
     def _scrivi(self, nome, dati, sha, messaggio):
         corpo = {"message": messaggio or "Aggiornamento dispensa",
-                 "content": base64.b64encode(json.dumps(dati, ensure_ascii=False).encode("utf-8")).decode()}
+                 "content": base64.b64encode(json.dumps(cif_chiudi(nome, dati), ensure_ascii=False).encode("utf-8")).decode()}
         if sha:
             corpo["sha"] = sha
         if self.ramo:

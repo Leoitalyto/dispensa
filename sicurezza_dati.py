@@ -13,6 +13,7 @@ import os
 import re
 import json
 import zipfile
+import time
 from datetime import datetime
 
 import streamlit as st
@@ -85,7 +86,7 @@ def bk_elenco(forza=False):
 
 
 def bk_e_mio(percorso, uid):
-    return percorso == f"dispense/{uid}.json" or percorso.startswith(f"documenti/{uid}/") or percorso == f"posta/{uid}.json"
+    return percorso == f"dispense/{uid}.json" or percorso.startswith(f"documenti/{uid}/") or percorso in (f"posta/{uid}.json", f"posta_medico/{uid}.json", f"posta_amm/{uid}.json")
 
 
 def bk_leggi(percorso):
@@ -521,18 +522,187 @@ Se un giorno dovessi rimettere in piedi l'app da zero (telefono perso, account b
 **3. I «Secrets» di Streamlit** (share.streamlit.io → la tua app → ⋮ → Settings → Secrets). Copia **tutto il testo** e conservalo: senza, l'app non parte.
 - `[github]` token, repo, branch — la chiave per leggere e scrivere i dati.
 - `admin_password`, `admin_nome` — il tuo accesso.
+- `chiave_documenti` — apre i documenti e le email chiusi a chiave (scheda «🔒 Cifratura»). **Se la perdi, quei file non si aprono più**: tienila in due posti.
 - `pepper` — serve a riconoscere le password degli utenti. **Se la perdi o la cambi, nessun utente riesce più a entrare** (se non c'è la riga `pepper`, al suo posto vale `admin_password`: allora è quella che non va cambiata alla leggera).
 - `EMAIL_USER`, `EMAIL_PASSWORD` (ed eventuali `EMAIL_SMTP`, `EMAIL_PORT`) — per gli avvisi e gli invii per email.
 - `TELEGRAM_TOKEN` — il bot degli avvisi.
 - Le chiavi dell'intelligenza artificiale che hai messo (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`).
 - `paypal_me` oppure `[paypal]` client_id, secret, mode — le donazioni.
 
-**4. I «Secrets» di GitHub per i promemoria automatici** (repository `dispensa` → Settings → Secrets and variables → Actions): `DATI_REPO`, `DATI_TOKEN`, `EMAIL_USER`, `EMAIL_PASSWORD`, `TELEGRAM_TOKEN` e, se usi gli SMS, `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM`.
+**4. I «Secrets» di GitHub per i promemoria automatici** (repository `dispensa` → Settings → Secrets and variables → Actions): `DATI_REPO`, `DATI_TOKEN`, `EMAIL_USER`, `EMAIL_PASSWORD`, `TELEGRAM_TOKEN` e, se usi gli SMS, `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM`. Nel repository **`dispensa-dati`** (stesso percorso): `EMAIL_USER`, `EMAIL_PASSWORD` e, se hai attivato la cifratura, `CHIAVE_DOCUMENTI` (la posta che arriva da sola).
 
 **5. Gli altri account collegati:** la casella email degli avvisi, il bot Telegram (@BotFather), PayPal, i siti dove hai creato le chiavi dell'intelligenza artificiale.
 
 **6. I backup:** l'ultimo «backup di tutta l'app», in due posti diversi.
 """)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 🔐 CIFRATURA (solo amministratore): crea la chiave, spiega dove metterla, chiude a chiave i file già salvati
+# ---------------------------------------------------------------------------------------------------------------------
+def cif_chiudi_tanti(arch, percorsi):
+    """Chiude a chiave i file indicati. Ritorna (chiusi, già_chiusi, non_riusciti). Su GitHub: un solo salvataggio per gruppo;
+    un file cambiato da qualcun altro nel frattempo NON si tocca (si riprova al giro dopo)."""
+    from concurrent.futures import ThreadPoolExecutor
+    letti = []
+    def _l(p):
+        try:
+            d, sha = arch._leggi_crudo(p)
+            return p, d, sha
+        except Exception:
+            return p, "ERR", None
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        letti = list(ex.map(_l, percorsi))
+    gia = [p for p, d, _ in letti if cif_e_chiuso(d)]
+    errori = [p for p, d, _ in letti if d == "ERR"]
+    da = [(p, d, sha) for p, d, sha in letti if isinstance(d, dict) and not cif_e_chiuso(d)]
+    if not da:
+        return [], gia, errori
+    if not hasattr(arch, "intest"):                                           # archivio locale (prove)
+        for p, d, _ in da:
+            arch._scrivi_json(p, d)
+        return [p for p, _, _ in da], gia, errori
+    api = f"https://api.github.com/repos/{arch.repo}"
+    h = arch.intest
+    letto_sha = {p: sha for p, _, sha in da}
+    def _blob(item):
+        p, d, _ = item
+        rb = arch.http.post(f"{api}/git/blobs", headers=h, timeout=90,
+                            json={"content": json.dumps(cif_chiudi(p, d), ensure_ascii=False), "encoding": "utf-8"})
+        rb.raise_for_status()
+        return p, rb.json()["sha"]
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        blobs = dict(ex.map(_blob, da))
+    ramo = arch.ramo
+    if not ramo:
+        r = arch.http.get(api, headers=h, timeout=20)
+        r.raise_for_status()
+        ramo = r.json().get("default_branch") or "main"
+    for tent in range(4):
+        rr = arch.http.get(f"{api}/git/ref/heads/{ramo}", headers=h, timeout=20)
+        rr.raise_for_status()
+        testa = rr.json()["object"]["sha"]
+        rc = arch.http.get(f"{api}/git/commits/{testa}", headers=h, timeout=20)
+        rc.raise_for_status()
+        albero = rc.json()["tree"]["sha"]
+        ra = arch.http.get(f"{api}/git/trees/{albero}", headers=h, params={"recursive": "1"}, timeout=60)
+        ra.raise_for_status()
+        ora = {x["path"]: x.get("sha") for x in ra.json().get("tree", [])}
+        sicuri = {p: b for p, b in blobs.items() if ora.get(p) == letto_sha.get(p)}
+        if not sicuri:
+            break
+        rt = arch.http.post(f"{api}/git/trees", headers=h, timeout=60, json={
+            "base_tree": albero, "tree": [{"path": p, "mode": "100644", "type": "blob", "sha": b} for p, b in sicuri.items()]})
+        rt.raise_for_status()
+        rn = arch.http.post(f"{api}/git/commits", headers=h, timeout=30, json={
+            "message": f"Cifratura: {len(sicuri)} file chiusi a chiave", "tree": rt.json()["sha"], "parents": [testa]})
+        rn.raise_for_status()
+        ru = arch.http.patch(f"{api}/git/refs/heads/{ramo}", headers=h, timeout=30, json={"sha": rn.json()["sha"], "force": False})
+        if ru.status_code == 422:
+            time.sleep(0.8 * (tent + 1))
+            continue
+        ru.raise_for_status()
+        for p in sicuri:
+            try:
+                arch._mem_togli(p)
+            except Exception:
+                pass
+        return list(sicuri), gia, errori + [p for p in blobs if p not in sicuri]
+    return [], gia, errori + list(blobs)
+
+
+def _cif_link_azioni():
+    g = segreto("github") or {}
+    repo = (g.get("repo") if hasattr(g, "get") else "") or "Leoitalyto/dispensa-dati"
+    return f"https://github.com/{repo}/settings/secrets/actions/new", repo
+
+
+def bk_ui_cifratura(elenco):
+    ss = st.session_state
+    stato = cif_stato()
+    err = ss.pop("cif_errore", None)
+    if err:
+        st.error("🔐 " + err)
+    st.markdown("**Cos'è.** Con la cifratura i tuoi **documenti** (anche quelli sanitari) e le **email archiviate** del medico e dell'amministrazione "
+                "si salvano su GitHub **chiusi a chiave**: chi riuscisse a vedere l'archivio dei dati senza la chiave leggerebbe solo lettere a caso. "
+                "Nell'app non cambia niente: li apre da sola. La chiave sta **solo** nei Secrets (Streamlit e GitHub) e dove la conservi tu.")
+    if stato == "errata":
+        st.error("La **chiave_documenti** nei Secrets di Streamlit è scritta male. Aprili e ricopiala intera da dove l'hai conservata "
+                 "(44 caratteri, finisce con =, tra virgolette). Finché non è giusta, i file chiusi a chiave non si aprono (ma non si perdono).")
+        st.link_button("Apri Streamlit", "https://share.streamlit.io", width="stretch")
+        return
+    if stato == "spenta":
+        st.warning("🔓 Cifratura **non attiva**: i documenti si salvano in chiaro nell'archivio privato.")
+        st.markdown("**⚠️ Prima di cominciare, una cosa importante:** se perdi la chiave, i documenti chiusi a chiave **non si possono più aprire, da nessuno**. "
+                    "Per questo la conservi **in due posti** (per esempio in un gestore di password e su un foglio di carta).")
+        if st.button("🔑 Crea la chiave" if not ss.get("cif_nuova") else "🔑 Chiave creata (è qui sotto)", key="cif_crea", type="primary", width="stretch",
+                     disabled=bool(ss.get("cif_nuova"))):
+            from cryptography.fernet import Fernet
+            ss["cif_nuova"] = Fernet.generate_key().decode("ascii")
+            st.rerun()
+        k = ss.get("cif_nuova")
+        if not k:
+            return
+        link, repo = _cif_link_azioni()
+        st.markdown("**Passo 1 – Conserva la chiave.** Tocca il riquadro qui sotto e poi l'icona con **i due fogli** in alto a destra (= copia). "
+                    "Incollala subito nel tuo gestore di password o in una nota sicura, e scrivila anche su carta.")
+        st.code(k, language=None, wrap_lines=True)
+        st.markdown(f"**Passo 2 – Mettila su GitHub** (serve alla posta che arriva da sola).\n"
+                    f"1. Apri il link qui sotto (entra con il tuo account GitHub se lo chiede).\n"
+                    f"2. Nella casella **Name** (= nome) scrivi: `CHIAVE_DOCUMENTI`\n"
+                    f"3. Nella casella **Secret** (= valore) incolla la chiave, **senza virgolette**.\n"
+                    f"4. Tocca il pulsante verde **Add secret** (= aggiungi).")
+        st.link_button(f"Apri GitHub · {repo}", link, width="stretch")
+        st.markdown("**Passo 3 – Mettila su Streamlit** (serve all'app).\n"
+                    "1. Apri il link qui sotto e tocca i **tre puntini ⋮** accanto alla tua app → **Settings** (= impostazioni) → **Secrets** (= segreti).\n"
+                    "2. Tocca **all'inizio del testo, prima della prima riga** (prima di qualunque riga tra parentesi quadre come `[github]`) e vai a capo.\n"
+                    "3. Sulla riga vuota incolla questa riga intera (copiala dal riquadro):")
+        st.code(f'chiave_documenti = "{k}"', language="toml", wrap_lines=True)
+        st.markdown("4. Tocca **Save changes** (= salva le modifiche). L'app si riavvia da sola in circa un minuto: poi torna qui, "
+                    "questa scheda dirà **🔒 Cifratura attiva**.")
+        st.caption("Questa chiave è stata creata ora sul server dell'app e si vede solo in questa pagina: l'app non la salva da nessuna parte. "
+                   "Se chiudi la pagina senza averla copiata, nessun problema: premendo di nuovo «Crea la chiave» ne nasce una nuova.")
+        return
+    # --- attiva
+    st.success("🔒 **Cifratura attiva.** I documenti e le email nuovi si salvano chiusi a chiave.")
+    tutti = sorted(p for p, _ in elenco if cif_serve(p) and p.endswith(".json"))
+    pos = int(ss.get("cif_pos", 0) or 0)
+    fatti = ss.get("cif_tot") or {"chiusi": 0, "gia": 0, "errori": []}
+    if pos >= len(tutti) and tutti and ss.get("cif_finito"):
+        st.success(f"✅ Tutti i file già salvati sono chiusi a chiave ({fatti['chiusi']} appena chiusi, {fatti['gia']} lo erano già).")
+        if fatti["errori"]:
+            st.warning(f"{len(fatti['errori'])} file non sono riuscito a chiuderli (stavano cambiando proprio in quel momento): premi di nuovo per riprovare.")
+    st.markdown(f"**I file salvati prima di oggi** ({len(tutti)} tra documenti ed email) possono essere ancora in chiaro. "
+                "Il pulsante li chiude a chiave tutti (quelli già chiusi li salta). Puoi premerlo quando vuoi: non cancella niente.")
+    st.caption("Le versioni vecchie restano nella **storia** dell'archivio su GitHub, in chiaro (è il modo in cui GitHub tiene i salvataggi). "
+               "Toglierle è un'operazione che non si può annullare: si fa a parte, solo se lo chiedi tu.")
+    ok = st.checkbox("Ho conservato la chiave fuori dall'app (gestore di password o carta)", key="cif_conservata")
+    if st.button(("▶️ Continua a chiudere a chiave" if 0 < pos < len(tutti) else "🔒 Chiudi a chiave i file già salvati"),
+                 key="cif_vai", type="primary", width="stretch", disabled=not ok or not tutti):
+        if pos >= len(tutti):
+            pos, fatti = 0, {"chiusi": 0, "gia": 0, "errori": []}
+        arch = crea_archivio()
+        barra = st.progress(pos / max(1, len(tutti)), text="Chiudo a chiave…")
+        inizio = time.time()
+        while pos < len(tutti) and time.time() - inizio < 45:
+            gruppo = tutti[pos:pos + 40]
+            try:
+                c, g, e = cif_chiudi_tanti(arch, gruppo)
+            except Exception as ex_:
+                st.error(f"Si è fermato ({type(ex_).__name__}): premi di nuovo per continuare da dove era rimasto.")
+                break
+            fatti["chiusi"] += len(c)
+            fatti["gia"] += len(g)
+            fatti["errori"] = (fatti["errori"] + e)[-200:]
+            pos += len(gruppo)
+            barra.progress(min(1.0, pos / len(tutti)), text=f"Chiusi a chiave: {pos} di {len(tutti)}")
+        ss["cif_pos"], ss["cif_tot"] = pos, fatti
+        ss["cif_finito"] = pos >= len(tutti)
+        if pos >= len(tutti):
+            ss.pop("bk_elenco_mem", None)
+        st.rerun()
+    if 0 < pos < len(tutti):
+        st.info(f"Fatti {pos} di {len(tutti)}. Premi «Continua» per andare avanti (si ferma ogni 45 secondi perché il telefono non perda la connessione).")
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -543,7 +713,7 @@ def bk_pannello():
     if esito:
         (st.success if not esito[1] else st.warning)(f"♻️ Ripristino fatto: {esito[0]} file rimessi." + (f" Non riusciti: {', '.join(esito[1])}. Riprova." if esito[1] else " Controlla che sia tutto a posto."))
     elenco, avviso = bk_elenco()
-    schede = ["🛟 Backup", "♻️ Ripristina", "📊 Spazio", "💡 Suggerimenti", "☁️ Dove tenere i backup"] + (["🔐 Cosa conservare"] if bk_admin() else [])
+    schede = ["🛟 Backup", "♻️ Ripristina", "📊 Spazio", "💡 Suggerimenti", "☁️ Dove tenere i backup"] + (["🔐 Cosa conservare", "🔒 Cifratura"] if bk_admin() else [])
     tab = st.tabs(schede)
     with tab[0]:
         if avviso and not elenco:
@@ -560,6 +730,8 @@ def bk_pannello():
     if bk_admin():
         with tab[5]:
             bk_ui_admin()
+        with tab[6]:
+            bk_ui_cifratura(elenco)
 
 
 def _bk_alterna():
