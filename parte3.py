@@ -4,7 +4,9 @@
 # PARTE 4 - PAGINA
 # =====================================================================
 st.set_page_config(page_title=t("La nostra dispensa"), page_icon="🥫", layout="wide")
-st.markdown(CSS, unsafe_allow_html=True)
+# niente righe vuote dentro lo stile: una riga vuota "spezza" il blocco e il codice dello stile compariva
+# scritto sulla pagina (si vedeva in arabo, in alto). Togliere le righe vuote non cambia nessuna regola di stile.
+st.markdown("\n".join(_r for _r in CSS.split("\n") if _r.strip()), unsafe_allow_html=True)
 
 archivio = crea_archivio()
 data_oggi = oggi()

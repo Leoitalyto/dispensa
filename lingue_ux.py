@@ -1229,3 +1229,7 @@ _UX_PAROLE_LG = {
 for _uxl_lg, _uxl_trad in _UXL.items():
     if len(_uxl_trad) == len(_UXL_FRASI):
         TRADUZIONI.setdefault(_uxl_lg, {}).update(dict(zip(_UXL_FRASI, _uxl_trad)))
+
+# il pulsante del menu in alto ora dice solo «Menu» (9/12/2026 pomeriggio: accanto c'è «Dona con PayPal»)
+for _uxl_lg, _uxl_m in {"en": "Menu", "es": "Menú", "fr": "Menu", "de": "Menü", "pt": "Menu", "ro": "Meniu", "ar": "القائمة"}.items():
+    TRADUZIONI.setdefault(_uxl_lg, {}).setdefault("Menu", _uxl_m)

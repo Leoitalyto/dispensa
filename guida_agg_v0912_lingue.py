@@ -16,7 +16,7 @@ _V0912_TR["en"] = {
    """On **every page**, at the top, there is the box **📍 You are in:** with the name of the section you are in. Below it there are two big buttons:
 - **🏠 Back to Home**: takes you back to the start screen with the 12 buttons;
 - **🔀 Go to another section**: opens the list of all sections, to move from one to another without going back to the start. Tap it again to close it.
-Top left there is the button **Menu · log out, password, language**: there you log out, change your password and the language.""",
+Top left there is the button **» Menu**: there you log out, change your password and the language.""",
    "go back home start screen you are in back to home go to another section change section list menu log out password language"),
   "x_guida": ("🧭 «What do you want to do?»: the step-by-step guide",
    """On the **start screen** tap **🧭 What do you want to do?** → **📋 Show me the things I can do**: there is a list of common things (add a product, a medicine, a visit, a bill, the receipt of a bill, the payslip, a birthday…).
@@ -83,7 +83,7 @@ _V0912_TR["es"] = {
    """En **cada página**, arriba, está el recuadro **📍 Estás en:** con el nombre de la sección en la que estás. Debajo hay dos botones grandes:
 - **🏠 Volver al inicio**: te lleva a la pantalla inicial con los 12 botones;
 - **🔀 Ir a otra sección**: abre la lista de todas las secciones, para pasar de una a otra sin volver al inicio. Tócalo otra vez para cerrarla.
-Arriba a la izquierda está el botón **Menú · salir, contraseña, idioma**: ahí sales de la app, cambias la contraseña y el idioma.""",
+Arriba a la izquierda está el botón **» Menú**: ahí sales de la app, cambias la contraseña y el idioma.""",
    "volver inicio pantalla inicial estás en volver al inicio ir a otra sección cambiar sección lista menú salir contraseña idioma"),
   "x_guida": ("🧭 «¿Qué quieres hacer?»: la guía paso a paso",
    """En la **pantalla inicial** toca **🧭 ¿Qué quieres hacer?** → **📋 Muéstrame las cosas que puedo hacer**: hay una lista de cosas comunes (añadir un producto, un medicamento, una visita, una factura, el recibo de una factura, la nómina, un cumpleaños…).
@@ -150,7 +150,7 @@ _V0912_TR["fr"] = {
    """Sur **chaque page**, en haut, il y a le cadre **📍 Vous êtes dans :** avec le nom de la section. Dessous il y a deux grands boutons :
 - **🏠 Retour à l'accueil** : vous ramène à l'écran d'accueil avec les 12 boutons ;
 - **🔀 Aller à une autre section** : ouvre la liste de toutes les sections, pour passer de l'une à l'autre sans revenir au début. Touchez-le à nouveau pour la fermer.
-En haut à gauche il y a le bouton **Menu · déconnexion, mot de passe, langue** : là vous vous déconnectez, changez le mot de passe et la langue.""",
+En haut à gauche il y a le bouton **» Menu** : là vous vous déconnectez, changez le mot de passe et la langue.""",
    "revenir accueil écran d'accueil vous êtes dans retour à l'accueil aller à une autre section changer section liste menu déconnexion mot de passe langue"),
   "x_guida": ("🧭 «Que voulez-vous faire ?» : le guide étape par étape",
    """Sur l'**écran d'accueil** touchez **🧭 Que voulez-vous faire ?** → **📋 Montre-moi ce que je peux faire** : il y a une liste de choses courantes (ajouter un produit, un médicament, une visite, une facture, le reçu d'une facture, la fiche de paie, un anniversaire…).
@@ -217,7 +217,7 @@ _V0912_TR["de"] = {
    """Auf **jeder Seite** steht oben das Feld **📍 Sie sind in:** mit dem Namen des Bereichs. Darunter gibt es zwei große Schaltflächen:
 - **🏠 Zurück zur Startseite**: bringt Sie zum Startbildschirm mit den 12 Schaltflächen;
 - **🔀 Zu einem anderen Bereich**: öffnet die Liste aller Bereiche, um von einem zum anderen zu wechseln, ohne zum Anfang zurückzukehren. Noch einmal tippen schließt sie.
-Oben links ist die Schaltfläche **Menü · abmelden, Passwort, Sprache**: Dort melden Sie sich ab und ändern Passwort und Sprache.""",
+Oben links ist die Schaltfläche **» Menü**: Dort melden Sie sich ab und ändern Passwort und Sprache.""",
    "zurück startseite startbildschirm sie sind in zurück zur startseite zu einem anderen bereich bereich wechseln liste menü abmelden passwort sprache"),
   "x_guida": ("🧭 «Was möchten Sie tun?»: die Schritt-für-Schritt-Anleitung",
    """Auf dem **Startbildschirm** tippen Sie auf **🧭 Was möchten Sie tun?** → **📋 Zeig mir, was ich tun kann**: Es gibt eine Liste häufiger Dinge (ein Produkt, ein Medikament, einen Arztbesuch, eine Rechnung, den Beleg einer Rechnung, die Lohnabrechnung, einen Geburtstag hinzufügen…).
@@ -284,7 +284,7 @@ _V0912_TR["pt"] = {
    """Em **cada página**, em cima, está o quadro **📍 Está em:** com o nome da secção. Por baixo há dois botões grandes:
 - **🏠 Voltar ao início**: leva-o ao ecrã inicial com os 12 botões;
 - **🔀 Ir para outra secção**: abre a lista de todas as secções, para passar de uma para outra sem voltar ao início. Toque de novo para a fechar.
-Em cima à esquerda está o botão **Menu · sair, palavra-passe, língua**: aí sai da app, muda a palavra-passe e a língua.""",
+Em cima à esquerda está o botão **» Menu**: aí sai da app, muda a palavra-passe e a língua.""",
    "voltar início ecrã inicial está em voltar ao início ir para outra secção mudar secção lista menu sair palavra-passe língua"),
   "x_guida": ("🧭 «O que quer fazer?»: o guia passo a passo",
    """No **ecrã inicial** toque em **🧭 O que quer fazer?** → **📋 Mostra-me o que posso fazer**: há uma lista de coisas comuns (adicionar um produto, um medicamento, uma consulta, uma conta, o recibo de uma conta, o recibo de vencimento, um aniversário…).
@@ -351,7 +351,7 @@ _V0912_TR["ro"] = {
    """Pe **fiecare pagină**, sus, este căsuța **📍 Ești în:** cu numele secțiunii. Dedesubt sunt două butoane mari:
 - **🏠 Înapoi la ecranul principal**: te duce la ecranul de început cu cele 12 butoane;
 - **🔀 Mergi la altă secțiune**: deschide lista tuturor secțiunilor, ca să treci de la una la alta fără să te întorci la început. Atinge-l din nou ca s-o închizi.
-Sus în stânga este butonul **Meniu · ieșire, parolă, limbă**: acolo ieși din aplicație, schimbi parola și limba.""",
+Sus în stânga este butonul **» Meniu**: acolo ieși din aplicație, schimbi parola și limba.""",
    "înapoi ecran de început ești în înapoi la ecranul principal mergi la altă secțiune schimbă secțiunea listă meniu ieșire parolă limbă"),
   "x_guida": ("🧭 «Ce vrei să faci?»: ghidul pas cu pas",
    """Pe **ecranul de început** atinge **🧭 Ce vrei să faci?** → **📋 Arată-mi ce pot face**: este o listă de lucruri obișnuite (adaugă un produs, un medicament, o vizită, o factură, chitanța unei facturi, fluturașul de salariu, o zi de naștere…).
@@ -418,7 +418,7 @@ _V0912_TR["ar"] = {
    """في **كل صفحة**، في الأعلى، يوجد إطار **📍 أنت في:** مع اسم القسم. تحته زرّان كبيران:
 - **🏠 العودة إلى الرئيسية**: يعيدك إلى الشاشة الأولى ذات الأزرار الاثني عشر؛
 - **🔀 الذهاب إلى قسم آخر**: يفتح قائمة كل الأقسام، للانتقال من قسم إلى آخر دون العودة إلى البداية. اضغطه مرة أخرى لإغلاقها.
-في الأعلى على اليسار يوجد زر **القائمة · خروج، كلمة المرور، اللغة**: هناك تخرج من التطبيق وتغيّر كلمة المرور واللغة.""",
+في الأعلى على اليسار يوجد زر **» القائمة**: هناك تخرج من التطبيق وتغيّر كلمة المرور واللغة.""",
    "عودة الرئيسية الشاشة الأولى أنت في العودة إلى الرئيسية الذهاب إلى قسم آخر تغيير القسم قائمة خروج كلمة المرور اللغة"),
   "x_guida": ("🧭 «ماذا تريد أن تفعل؟»: الدليل خطوة بخطوة",
    """في **الشاشة الأولى** اضغط **🧭 ماذا تريد أن تفعل؟** ← **📋 أرني ما يمكنني فعله**: هناك قائمة بأشياء شائعة (إضافة منتج، دواء، زيارة، فاتورة، إيصال فاتورة، كشف الراتب، عيد ميلاد…).
