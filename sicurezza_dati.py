@@ -498,7 +498,7 @@ def bk_ui_suggerimenti():
 - **Regola del 3-2-1:** tieni il backup in **due posti diversi**, di cui **uno fuori casa** (per esempio: sul telefono e su Google Drive o Proton Drive).
 - **Non lasciarlo solo sul telefono:** se il telefono si rompe o si perde, perdi anche il backup. Dopo averlo scaricato, caricalo sul cloud o mandalo alla tua email.
 - **È un file riservato:** dentro ci sono dati personali e sanitari. Non mandarlo su chat di gruppo e non lasciarlo su computer di altri.
-- **Non aprirlo e non rinominare i file dentro:** serve solo all'app. Per avere documenti da leggere usa invece «📤 Esporta» (PDF o ZIP).
+- **Non aprirlo e non rinominare i file dentro:** serve solo all'app. Per avere documenti da leggere usa invece «📤 Scarica o manda i dati» (PDF o ZIP).
 - **Tieni gli ultimi 2 o 3:** cancella i più vecchi, ma non restare mai con uno solo.
 - **Prova il ripristino una volta:** carica il backup in «Ripristina» e scegli «Rimetti solo quello che manca»: se dice che non manca niente, il backup è buono.
 - **Se è diviso in parti:** scaricale tutte e tienile insieme nella stessa cartella.
