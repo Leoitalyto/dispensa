@@ -104,11 +104,13 @@ def _tf_inietta_js():
         pass
 
 
-def tf_pulsante(gruppo, sezione):
-    """Il pulsante «Schermo intero» sotto la tabella (e, se premuto, la tabella a schermo intero)."""
+def tf_pulsante(gruppo, sezione, sopra=False):
+    """Il pulsante «Schermo intero» sotto la tabella, e anche sopra (sopra=True), così si trova senza scorrere."""
     _tf_inietta_js()
     etichetta = rp_t("tab_intero") if "rp_t" in globals() else "⛶ Schermo intero (anche ruotando il telefono)"
-    if st.button(etichetta, key="tabfull_" + sezione, width="stretch"):
+    if sopra:
+        etichetta = "⛶ " + t("Vedi questa tabella a tutto schermo")
+    if st.button(etichetta, key=("tabfull_su_" if sopra else "tabfull_") + sezione, width="stretch", type="primary" if sopra else "secondary"):
         tabella_schermo_intero(gruppo, sezione)
 
 

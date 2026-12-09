@@ -421,6 +421,10 @@ _AGGANCI = {
          '    st.caption("Dispensa, salute, documenti, casa, lavoro, auto e animali: tutto in ordine, in una sola app." if lingua() == "it" else t("Tieni sotto controllo scorte, scadenze e allergeni: fotografa il codice a barre e l\'app compila i dati del prodotto."))'),
         ("if not sess:\n    st.markdown(HERO, unsafe_allow_html=True)\n",
          'if not sess:\n    st.markdown(vm_hero_login() if "vm_hero_login" in globals() else HERO, unsafe_allow_html=True)\n'),
+        # pulsante «Schermo intero» anche SOPRA la tabella, così si trova subito senza scorrere (tabella_intera.py)
+        ('            _mod = st.data_editor(stile, hide_index=True',
+         '            if "tf_pulsante" in globals():\n                tf_pulsante(gruppo, sezione, sopra=True)\n'
+         '            _mod = st.data_editor(stile, hide_index=True'),
         # pulsante «Schermo intero» sotto la tabella dei prodotti (tabella_intera.py)
         ('            if len(_spunte) > 1:\n                st.caption(t("Spunta una sola riga da modificare."))\n',
          '            if len(_spunte) > 1:\n                st.caption(t("Spunta una sola riga da modificare."))\n'
