@@ -11,37 +11,44 @@ _UXT_ON = "I" in (ux_gruppi() if "ux_gruppi" in globals() else set())
 _UXT_LIVELLI = {"normale": ("Normale", 1.0), "grande": ("Grande", 1.15), "molto": ("Molto grande", 1.3)}
 
 
+# La scelta è la STESSA di «🧰 Utilità → ⚙️ Aspetto dell'app → 🔤 Grandezza dei testi» (pagine_nav.py): un solo valore,
+# salvato nel file della persona in impostazioni.testo («normale», «grande», «molto grande»), che si cambia da tre posti.
+_UXT_DA_PN = {"normale": "normale", "grande": "grande", "molto grande": "molto"}
+_UXT_A_PN = {v: k for k, v in _UXT_DA_PN.items()}
+
+
 def uxt_livello():
     ss = st.session_state
-    pm = None
     try:
-        pm = percorso_mio()
+        if "pn_testo" not in ss and "pn_testo" in globals():
+            pn_testo()                                                # legge dal file della persona (impostazioni.testo)
     except Exception:
-        pm = None
-    if pm and ss.get("uxt_di") != pm:                                # prima volta per questa persona: si legge la sua scelta
+        pass
+    if "pn_testo" not in ss:
         try:
-            v = (carica_dati(crea_archivio(), pm) or {}).get("ux_testo", "normale")
+            d = carica_dati(crea_archivio(), percorso_mio()) or {}
+            ss["pn_testo"] = (d.get("impostazioni") or {}).get("testo") or {"molto": "molto grande"}.get(d.get("ux_testo"), d.get("ux_testo")) or "normale"
         except Exception:
-            v = ss.get("uxt_livello", "normale")
-        ss["uxt_livello"] = v if v in _UXT_LIVELLI else "normale"
-        ss["uxt_di"] = pm
-    return ss.get("uxt_livello", "normale") if ss.get("uxt_livello") in _UXT_LIVELLI else "normale"
+            return "normale"
+    return _UXT_DA_PN.get(ss.get("pn_testo"), "normale")
 
 
 def _uxt_scegli(chiave):
     ss = st.session_state
     v = ss.get(chiave)
     if v not in _UXT_LIVELLI:                                         # toccata di nuovo la scelta già attiva: resta com'era
-        ss[chiave] = ss.get("uxt_livello", "normale")
+        ss[chiave] = uxt_livello()
         return
-    ss["uxt_livello"] = v
-    for k in ("uxt_sb", "uxt_home"):                                  # le due pulsantiere mostrano la stessa scelta
+    pn = _UXT_A_PN[v]
+    ss["pn_testo"] = pn
+    ss["pn_testo_scelta"] = pn                                        # così anche la scelta in Utilità → Aspetto dell'app è allineata
+    for k in ("uxt_sb", "uxt_home"):
         if k != chiave:
             ss.pop(k, None)
     try:
         pm = percorso_mio()
         if pm:
-            salva_file(pm, lambda d: d.__setitem__("ux_testo", v), "Grandezza del testo: " + _UXT_LIVELLI[v][0])
+            salva_file(pm, lambda d: d.setdefault("impostazioni", {}).__setitem__("testo", pn), "Aspetto: grandezza dei testi")
     except Exception:
         pass                                                          # vale comunque per questa volta
 
@@ -49,8 +56,7 @@ def _uxt_scegli(chiave):
 def uxt_scelta(chiave):
     """La pulsantiera «🔠 Grandezza del testo: Normale · Grande · Molto grande»."""
     ss = st.session_state
-    if ss.get(chiave) not in _UXT_LIVELLI:
-        ss[chiave] = uxt_livello()
+    ss[chiave] = uxt_livello()                                        # sempre allineata (anche se cambiata da Utilità)
     st.segmented_control("🔠 " + t("Grandezza del testo"), list(_UXT_LIVELLI), key=chiave,
                          format_func=lambda k: ("A" if k == "normale" else "A+" if k == "grande" else "A++") + "  " + t(_UXT_LIVELLI[k][0]),
                          on_change=_uxt_scegli, args=(chiave,), width="stretch")
@@ -62,6 +68,8 @@ if _UXT_ON:
         if _uxt_z != 1.0:
             # «zoom» ingrandisce tutto insieme (anche ciò che ha misure fisse); la pagina va a capo da sola sul telefono
             st.markdown("<style>[data-testid='stMainBlockContainer'],[data-testid='stSidebarUserContent']{zoom:" + str(_uxt_z) + "}"
+                        # la vecchia grandezza dei testi (pagine_nav.py) ingrandiva solo le scritte: qui ingrandisce già lo zoom, non due volte
+                        "html:root{font-size:100% !important}"
                         # i titoloni delle sezioni restano della loro misura, così le parole lunghe («dispensa») non si spezzano
                         "[data-testid='stMainBlockContainer'] h1{font-size:" + str(round(1.75 / _uxt_z, 2)) + "rem !important;"
                         "line-height:1.15 !important;word-break:normal !important;overflow-wrap:normal !important}</style>",

@@ -37,7 +37,7 @@ _UX_COMPITI = [
     ], ["medicin", "farmaco", "farmaci", "pastigl", "compress", "sciropp", "gocce", "pillol"]),
     ("visita", "🩺", "Segnare una visita o un esame", "salute", [
         ("Visite", None, "Si è aperta la scheda «Visite»: qui segni visite, esami e referti."),
-        ("Visite", "Aggiungi", "Tocca il pulsante per aggiungere (è illuminato), scrivi la data e il tipo di visita, poi salva."),
+        ("Visite", "Aggiungi visita", "Tocca il pulsante per aggiungere (è illuminato), scrivi la data e il tipo di visita, poi salva."),
     ], ["visita", "esame", "esami", "analisi", "dottore", "medico", "referto", "ecografia", "radiografia"]),
     ("documento", "🪪", "Conservare un documento (carta d'identità, patente…)", "documenti", [
         (None, "Aggiungi un documento", "Tocca «➕ Aggiungi un documento» (è illuminato)."),
@@ -59,7 +59,7 @@ _UX_COMPITI = [
     ("messaggio", "💬", "Scrivere un messaggio a un familiare", "chat", [
         (None, None, "Scegli la persona a cui vuoi scrivere toccando il suo nome."),
         (None, "Invia", "Scrivi il messaggio in basso e tocca «Invia»."),
-    ], ["messaggio", "messaggi", "~scrivere a", "~scrivo a", "chat", "~dire a", "~avvisare"]),
+    ], ["messaggio", "messaggi", "~scrivere a", "~scrivo a", "~chat", "~dire a", "~avvisare"]),
     ("appuntamento", "📅", "Segnare un appuntamento", "salute", [
         (None, "Appuntamenti", "Tocca «📅 Appuntamenti» (è illuminato): lì trovi e aggiungi tutti gli appuntamenti."),
     ], ["appuntament", "prenotaz", "prenotato", "incontro"]),
@@ -109,6 +109,15 @@ _UX_COMPITI = [
 ]
 _UX_C = {c[0]: c for c in _UX_COMPITI}
 
+
+def _ux_bcp():
+    """La lingua della voce (ascolto e lettura) uguale a quella scelta nell'app: it-IT, en-GB, ar-SA…"""
+    try:
+        lg = lingua()
+    except Exception:
+        lg = "it"
+    return (globals().get("LINGUE_BCP47") or {}).get(lg) or {"pt": "pt-PT"}.get(lg, "it-IT")
+
 # F a voce: pulsante «🎤 Tocca e parla». Usa il riconoscimento vocale di Chrome (gratis, nessuna chiave). La frase detta finisce
 # nella casella e parte da sola (come toccare «Capisci e aiutami»); la risposta viene letta ad alta voce.
 # L'app NON fa niente da sola: chiede sempre «Sì, portami lì» prima di spostarsi.
@@ -128,7 +137,7 @@ def _ux_js_parla():
             "window.uxParla=function(b){var box=b.parentNode,msg=box.querySelector('.ux-parla-msg');msg.textContent='';"
             " if(!SR){msg.textContent=T.manca;return;}"
             " if(window.__uxRec){try{window.__uxRec.stop()}catch(e){}return;}"
-            " var r=new SR();window.__uxRec=r;r.lang='it-IT';r.interimResults=false;r.maxAlternatives=1;var preso=false;"
+            " var r=new SR();window.__uxRec=r;r.lang=" + _ux_json.dumps(_ux_bcp()) + ";r.interimResults=false;r.maxAlternatives=1;var preso=false;"
             " b.classList.add('on');b.textContent=T.ascolto;"
             " r.onresult=function(e){try{var tx=e.results[0][0].transcript||'';if(!tx.trim())return;preso=true;"
             "  var inp=document.querySelector('.st-key-ux_frase input');if(!inp)return;"
@@ -145,7 +154,7 @@ def _ux_js_parla():
 def _ux_js_leggi_se_voce(testo):
     """Legge la risposta ad alta voce solo se la frase era stata detta a voce."""
     return ("<script>(function(){try{if(!window.__uxRispondiAVoce)return;window.__uxRispondiAVoce=0;"
-            "var u=new SpeechSynthesisUtterance(" + _ux_json.dumps(testo) + ");u.lang='it-IT';u.rate=0.95;"
+            "var u=new SpeechSynthesisUtterance(" + _ux_json.dumps(testo) + ");u.lang=" + _ux_json.dumps(_ux_bcp()) + ";u.rate=0.95;"
             "speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}})();</script>")
 
 
@@ -170,7 +179,11 @@ def ux_classifica(frase):
     f = " " + _ux_norm(frase) + " "
     if len(f.strip()) < 3:
         return []
-    r = sorted(((_ux_punti(f, c[5]), i, c[0]) for i, c in enumerate(_UX_COMPITI)), key=lambda x: (-x[0], x[1]))
+    try:
+        extra = (globals().get("_UX_PAROLE_LG") or {}).get(lingua(), {})        # le parole della lingua scelta (lingue_ux.py)
+    except Exception:
+        extra = {}
+    r = sorted(((_ux_punti(f, list(c[5]) + list(extra.get(c[0], []))), i, c[0]) for i, c in enumerate(_UX_COMPITI)), key=lambda x: (-x[0], x[1]))
     return [(p, cid) for p, _, cid in r if p > 0]
 
 
@@ -238,22 +251,66 @@ def _ux_passo(delta):
 # ---------------------------------------------------------------------------------------------------------------------
 # il programmino che apre la scheda giusta e illumina il pulsante (gira nel telefono, non cambia i dati)
 # ---------------------------------------------------------------------------------------------------------------------
+# Dove sta ogni pulsante da illuminare: prima si cerca per «chiave» (uguale in tutte le lingue), poi per testo
+# (in italiano, nella lingua scelta e com'è stato tradotto dall'app). Così la luce funziona anche in inglese, arabo…
+_UX_SEL = {
+    "Nome del prodotto": "[class*='st-key-nome_'] input", "Quante unità": "[class*='st-key-quant_'] input",
+    "Salva in dispensa": ".st-key-salva_dispensa", "Scadute": ".st-key-szt_scadute", "Aggiungi medicinale": ".st-key-fa_aggiungi",
+    "Aggiungi visita": ".st-key-fa_nuova_vis", "Aggiungi un documento": ".st-key-doc_aggiungi", "Scatta foto": "[class*='st-key-scatta_cadoc']",
+    "Allega come ricevuta": "[class*='st-key-ca_allega_ok_']", "Nuova scadenza personale": ".st-key-sz_nuova",
+    "Invia": "[class*='st-key-FormSubmitter-ch_form']", "Appuntamenti": "[class*='st-key-sc_ap_']", "Trova una farmacia aperta": ".st-key-fa_trova",
+    "Dove costa meno": ".st-key-ss_h_dcm", "Offerte interessanti": ".st-key-ss_h_off", "Inserisci un prezzo": ".st-key-ss_h_ins",
+    "Scontrino": ".st-key-ss_h_scon", "Buste paga": ".st-key-lv_b_0", "Foglio ore": ".st-key-lv_b_9", "Controllo ore": ".st-key-lv_b_5",
+    "Imposta le scadenze": "[class*='st-key-au_g_scad_']", "Patente e multe": ".st-key-au_h_pat,.st-key-au_cond_b",
+    "Aggiungi animale": ".st-key-an_b_nuovo", "Compleanni": ".st-key-cp_apri_b", "Copia di sicurezza": ".st-key-bk_apri",
+    "Cestino": ".st-key-utq_sicurezza",
+}
+# il nome intero (con l'emoji) delle schede e dei pulsanti senza chiave: serve a trovare la loro traduzione
+_UX_PIENI = {"Medicinali": "💊 Medicinali", "Visite": "🩺 Visite", "Documenti": "📚 Documenti", "Cerca e filtra": "🔎 Cerca e filtra",
+             "I tuoi documenti": "📚 I tuoi documenti"}
+
+
+def _ux_candidati(it):
+    """Le parole con cui cercare un pulsante o una scheda: italiano, lingua scelta, traduzione già fatta dall'app."""
+    out = []
+    for x in (it, t(it)):
+        if x and x not in out:
+            out.append(x)
+    if "ta_frase" in globals():
+        for pieno in (_UX_PIENI.get(it), it):
+            if not pieno:
+                continue
+            try:
+                tr = _ux_re.sub(r"^[^\w]+", "", ta_frase(pieno) or "", flags=_ux_re.U).strip()
+                if tr and tr not in out:
+                    out.append(tr)
+            except Exception:
+                pass
+    return out
+
+
 def _ux_js_guida(scheda, bottone, apri_menu=False):
     """Apre la scheda giusta e illumina il pulsante. Il segno è un attributo (data-uxluce) che il ridisegno di Streamlit
     non cancella; per 30 secondi lo si rimette se la pagina viene ridisegnata."""
+    S = _ux_candidati(scheda) if scheda else []
+    B = _ux_candidati(bottone) if bottone else []
+    SEL = _UX_SEL.get(bottone or "", "")
     return ("<style>[data-uxluce]{outline:4px solid #ffd54f !important;outline-offset:3px;border-radius:14px;animation:uxLuce 1.1s ease-in-out infinite}"
             "@keyframes uxLuce{0%,100%{box-shadow:0 0 0 0 rgba(255,213,79,.9)}50%{box-shadow:0 0 18px 6px rgba(255,213,79,.9)}}</style>"
-            "<script>(function(){var S=" + _ux_json.dumps(scheda or "") + ",B=" + _ux_json.dumps(bottone or "") + ",M=" + ("true" if apri_menu else "false") + ";"
+            "<script>(function(){var S=" + _ux_json.dumps(S) + ",B=" + _ux_json.dumps(B) + ",SEL=" + _ux_json.dumps(SEL)
+            + ",M=" + ("true" if apri_menu else "false") + ";"
             "if(window._uxLuceT){clearInterval(window._uxLuceT);}"
             "document.querySelectorAll('[data-uxluce]').forEach(function(x){x.removeAttribute('data-uxluce')});"
-            "var n=0,schedaFatta=!S,scorso=false;"
-            "function trova(){return [].slice.call(document.querySelectorAll('button,summary,[data-testid=stWidgetLabel],label,input,h3,h4')).filter(function(x){"
-            "  var tx=(x.innerText||x.getAttribute('aria-label')||'');return x.offsetParent&&tx.indexOf(B)>=0})[0];}"
+            "var n=0,schedaFatta=!S.length,scorso=false;"
+            "function ha(tx,L){return L.some(function(p){return p&&tx.indexOf(p)>=0});}"   # niente segno «minore» qui: Streamlit lo scambierebbe per un tag
+            "function trova(){if(SEL){var q=[].slice.call(document.querySelectorAll(SEL)).filter(function(x){return x.offsetParent})[0];if(q)return q;}"
+            " return [].slice.call(document.querySelectorAll('button,summary,[data-testid=stWidgetLabel],label,input,h3,h4')).filter(function(x){"
+            "  var tx=(x.innerText||x.getAttribute('aria-label')||'');return x.offsetParent&&ha(tx,B)})[0];}"
             "function giro(){n++;"
             " if(M){var mb=document.querySelector('[data-testid=stExpandSidebarButton]');if(mb){mb.click();M=false;}}"
-            " if(!schedaFatta){var t=[].slice.call(document.querySelectorAll('[role=tab]')).filter(function(x){return x.offsetParent&&x.innerText.indexOf(S)>=0})[0];"
+            " if(!schedaFatta){var t=[].slice.call(document.querySelectorAll('[role=tab]')).filter(function(x){return x.offsetParent&&ha(x.innerText||'',S)})[0];"
             "  if(t){if(t.getAttribute('aria-selected')!='true')t.click();schedaFatta=true;}}"
-            " if(schedaFatta&&B){var c=trova();if(c){var box=c.closest('[data-testid=stElementContainer]')||c;"
+            " if(schedaFatta&&B.length){var c=trova();if(c){var box=c.closest('[data-testid=stElementContainer]')||c;"
             "  if(!box.hasAttribute('data-uxluce'))box.setAttribute('data-uxluce','1');"
             "  if(!scorso){box.scrollIntoView({behavior:'auto',block:'center'});scorso=true;}}}"
             " if(n>75)clearInterval(window._uxLuceT);}"
@@ -262,7 +319,7 @@ def _ux_js_guida(scheda, bottone, apri_menu=False):
 
 def _ux_js_ascolta(testo):
     """Pulsante «🔊 Ascolta»: legge il testo con la voce del telefono (gratis). Il tocco è raccolto da _UX_JS_TOCCHI."""
-    return ("<button type='button' class='ux-ascolta' data-testo='" + _ux_h.escape(testo, quote=True) + "'>🔊 " + _ux_h.escape(t("Ascolta")) + "</button>"
+    return ("<button type='button' class='ux-ascolta' data-lingua='" + _ux_bcp() + "' data-testo='" + _ux_h.escape(testo, quote=True) + "'>🔊 " + _ux_h.escape(t("Ascolta")) + "</button>"
             "<style>.ux-ascolta{width:100%;min-height:48px;border-radius:14px;border:2px solid #ffd54f;background:#1d2a10;color:#fff;font-weight:800;font-size:16px;cursor:pointer}</style>"
             + _UX_JS_TOCCHI)
 
@@ -271,7 +328,7 @@ def _ux_js_ascolta(testo):
 _UX_JS_TOCCHI = """<script>(function(){if(window.__uxTocchi)return;window.__uxTocchi=1;
 document.addEventListener('click',function(e){try{
  var a=e.target.closest&&e.target.closest('.ux-ascolta');
- if(a){var u=new SpeechSynthesisUtterance(a.getAttribute('data-testo')||'');u.lang='it-IT';u.rate=0.95;speechSynthesis.cancel();speechSynthesis.speak(u);return;}
+ if(a){var u=new SpeechSynthesisUtterance(a.getAttribute('data-testo')||'');u.lang=a.getAttribute('data-lingua')||'it-IT';u.rate=0.95;speechSynthesis.cancel();speechSynthesis.speak(u);return;}
  var p=e.target.closest&&e.target.closest('.ux-parla');
  if(p&&window.uxParla)window.uxParla(p);
 }catch(err){}},true);})();</script>"""
@@ -311,7 +368,7 @@ def ux_striscia_guida(corrente):
                     f"<div class='ux-g-testo'>{_ux_h.escape(t(testo))}</div>", unsafe_allow_html=True)
         st.html(_ux_js_ascolta(t(testo)), unsafe_allow_javascript=True)
         if i + 1 < len(passi):
-            st.button("Avanti ▶ " + t("passo") + f" {i + 2}", key="ux_g_avanti", width="stretch", type="primary", on_click=_ux_passo, args=(1,))
+            st.button(t("Avanti") + " ▶ " + t("passo") + f" {i + 2}", key="ux_g_avanti", width="stretch", type="primary", on_click=_ux_passo, args=(1,))
         else:
             st.button("✅ " + t("Ho finito"), key="ux_g_fine", width="stretch", type="primary", on_click=_ux_esci)
         if i > 0:

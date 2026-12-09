@@ -48,15 +48,19 @@ _JS_TAB_INTERA = r"""
 """
 
 _CSS_TAB_INTERA = """<style>
-div[data-testid="stDialog"] div[role="dialog"]{width:100vw !important;max-width:100vw !important;height:100vh !important;height:100dvh !important;
+div[data-testid="stDialog"]{padding:0 !important;z-index:2147483000 !important}
+div[data-testid="stDialog"] > div,div[data-testid="stDialog"] div[role="dialog"]{width:100vw !important;max-width:100vw !important;height:100vh !important;height:100dvh !important;
  max-height:100dvh !important;margin:0 !important;border-radius:0 !important}
-.tf-scroll{overflow:auto;height:calc(100vh - 150px);height:calc(100dvh - 150px);-webkit-overflow-scrolling:touch;border-radius:14px;
+div[data-testid="stDialog"] div[role="dialog"] > div{padding:6px 8px 8px !important}
+div[data-testid="stDialog"] div[role="dialog"] h2,div[data-testid="stDialog"] div[role="dialog"] [data-testid="stHeading"]{font-size:1.15rem !important;line-height:1.2 !important;margin:0 !important;padding:4px 40px 4px 2px !important}
+header[data-testid="stHeader"],[data-testid="stExpandSidebarButton"],[data-testid="stSidebarCollapsedControl"],#asst-btn,#mu-tab,#mu-pan,#pn-su{display:none !important}
+.tf-scroll{overflow:auto;height:calc(100vh - 110px);height:calc(100dvh - 110px);-webkit-overflow-scrolling:touch;border-radius:14px;
  box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
 table.tf{border-collapse:collapse;width:100%;min-width:680px;font-size:15px}
 table.tf th{position:sticky;top:0;z-index:2;background:#0f766e;color:#fff;padding:10px 8px;text-align:left;white-space:nowrap}
 table.tf td{padding:6px 8px;border-bottom:1px solid rgba(0,0,0,.1);vertical-align:middle}
 table.tf img{width:56px;height:56px;object-fit:contain;border-radius:8px;background:#fff;display:block}
-@media (orientation:landscape){.tf-scroll{height:calc(100vh - 110px);height:calc(100dvh - 110px)}}
+@media (orientation:landscape){.tf-scroll{height:calc(100vh - 80px);height:calc(100dvh - 80px)}}
 </style>"""
 
 _SFONDI = {"rosso": "#ffcdd2", "arancione": "#ffe0b2", "scaduto": "#d7ccc8", "ok": "", "nessuna": ""}
@@ -100,11 +104,13 @@ def _tf_inietta_js():
         pass
 
 
-def tf_pulsante(gruppo, sezione):
-    """Il pulsante «Schermo intero» sotto la tabella (e, se premuto, la tabella a schermo intero)."""
+def tf_pulsante(gruppo, sezione, sopra=False):
+    """Il pulsante «Schermo intero» sotto la tabella, e anche sopra (sopra=True), così si trova senza scorrere."""
     _tf_inietta_js()
     etichetta = rp_t("tab_intero") if "rp_t" in globals() else "⛶ Schermo intero (anche ruotando il telefono)"
-    if st.button(etichetta, key="tabfull_" + sezione, width="stretch"):
+    if sopra:
+        etichetta = "⛶ " + t("Vedi questa tabella a tutto schermo")
+    if st.button(etichetta, key=("tabfull_su_" if sopra else "tabfull_") + sezione, width="stretch", type="primary" if sopra else "secondary"):
         tabella_schermo_intero(gruppo, sezione)
 
 
