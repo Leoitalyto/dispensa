@@ -545,7 +545,7 @@ def schermata_farmacia():
         ordine = c3.selectbox("Ordina", ["Per scadenza", "Per nome"], label_visibility="collapsed", key="fa_ordine")
         cat_filtro = st.selectbox("Categoria", ["Tutte le categorie"] + list(CATEGORIE_MED), label_visibility="collapsed", key="fa_cat_filtro",
                                   format_func=lambda c: c if c == "Tutte le categorie" else f"{CATEGORIE_MED[c]} {c}")
-        vista = st.radio("Vista", ["Schede", "Tabella"], horizontal=True, key="fa_vista", label_visibility="collapsed")
+        vista = st.radio("Vista", ["Schede", "Tabella"], horizontal=True, key="fa_vista", label_visibility="collapsed", format_func=(globals().get("ux_p") or (lambda _x: _x)))
 
         visibili = []
         for m, s in stati:

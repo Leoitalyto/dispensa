@@ -747,7 +747,7 @@ def bk_blocco_utilita():
             giorni, _fa = bk_quanto_fa(stato.get("il", ""))
             da_fare = not stato or (giorni is not None and giorni >= BK_GIORNI_AVVISO)
             aperto = bool(st.session_state.get("bk_aperto"))       # un pulsante che apre e chiude (non una linguetta): così resta aperto mentre lo usi
-            st.button(("✖ Chiudi «Backup, ripristino e spazio»" if aperto else "🛟 Backup, ripristino e spazio" + (" · ⚠️ backup da fare" if da_fare else "")),
+            st.button(("✖ Chiudi «Backup, ripristino e spazio»" if aperto else (globals().get("ux_p") or (lambda _x: _x))("🛟 Backup, ripristino e spazio") + (" · ⚠️ backup da fare" if da_fare else "")),
                       key="bk_apri", width="stretch", type="secondary" if aperto else "primary", on_click=_bk_alterna)
             if aperto:
                 with st.container(border=True, key="bk_riquadro"):

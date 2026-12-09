@@ -308,7 +308,7 @@ with tab_dispensa:
     filtro = f2.selectbox(t("Mostra"), list(_filtri), format_func=lambda c: t(_filtri[c]),
                           label_visibility="collapsed")
     _viste = {"schede": "Schede", "tabella": "Tabella"}
-    vista = f3.radio(t("Vista"), list(_viste), format_func=lambda c: t(_viste[c]), horizontal=True,
+    vista = f3.radio(t("Vista"), list(_viste), format_func=lambda c: (globals().get("ux_p") or (lambda _x: _x))(t(_viste[c])), horizontal=True,
                      label_visibility="collapsed")
 
     visibili = []
