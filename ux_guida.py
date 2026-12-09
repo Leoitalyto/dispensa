@@ -72,6 +72,45 @@ _UX_COMPITI = [
 ]
 _UX_C = {c[0]: c for c in _UX_COMPITI}
 
+# F a voce: pulsante «🎤 Tocca e parla». Usa il riconoscimento vocale di Chrome (gratis, nessuna chiave). La frase detta finisce
+# nella casella e parte da sola (come toccare «Capisci e aiutami»); la risposta viene letta ad alta voce.
+# L'app NON fa niente da sola: chiede sempre «Sì, portami lì» prima di spostarsi.
+def _ux_js_parla():
+    T = {"parla": "🎤 " + t("Tocca e parla"), "ascolto": "🔴 " + t("Ti ascolto… parla ora"),
+         "nulla": t("Non ho sentito niente: tocca di nuovo e parla."),
+         "permesso": t("Il telefono non mi lascia usare il microfono: quando te lo chiede, tocca «Consenti»."),
+         "manca": t("Su questo telefono la voce non funziona: scrivi la frase nella casella.")}
+    return ("<div class='ux-parla-box'><button type='button' class='ux-parla'>"
+            + _ux_h.escape(T["parla"]) + "</button><div class='ux-parla-msg'></div></div>"
+            "<style>.ux-parla{width:100%;min-height:56px;border-radius:16px;border:0;background:linear-gradient(135deg,#1CAA70,#169A88);color:#fff;"
+            "font-weight:900;font-size:18px;cursor:pointer;box-shadow:0 3px 10px rgba(22,154,136,.45)}"
+            ".ux-parla.on{background:#E5484D;animation:uxP 1s infinite}@keyframes uxP{0%{box-shadow:0 0 0 0 rgba(229,72,77,.6)}100%{box-shadow:0 0 0 14px rgba(229,72,77,0)}}"
+            ".ux-parla-msg{color:#ffb4ab;font-weight:700;font-size:15px;margin:6px 2px 0}</style>"
+            "<script>(function(){var T=" + _ux_json.dumps(T) + ";"
+            "var SR=window.SpeechRecognition||window.webkitSpeechRecognition;"
+            "window.uxParla=function(b){var box=b.parentNode,msg=box.querySelector('.ux-parla-msg');msg.textContent='';"
+            " if(!SR){msg.textContent=T.manca;return;}"
+            " if(window.__uxRec){try{window.__uxRec.stop()}catch(e){}return;}"
+            " var r=new SR();window.__uxRec=r;r.lang='it-IT';r.interimResults=false;r.maxAlternatives=1;var preso=false;"
+            " b.classList.add('on');b.textContent=T.ascolto;"
+            " r.onresult=function(e){try{var tx=e.results[0][0].transcript||'';if(!tx.trim())return;preso=true;"
+            "  var inp=document.querySelector('.st-key-ux_frase input');if(!inp)return;"
+            "  var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;set.call(inp,tx);"
+            "  inp.dispatchEvent(new Event('input',{bubbles:true}));window.__uxRispondiAVoce=1;"
+            "  setTimeout(function(){var k=[].slice.call(document.querySelectorAll('.st-key-ux_chiedi button')).filter(function(x){"
+            "   return x.offsetParent&&(x.innerText||'').indexOf('Capisci')>=0})[0];if(k)k.click();},600);}catch(err){}};"
+            " r.onerror=function(e){msg.textContent=(e&&(e.error=='not-allowed'||e.error=='service-not-allowed'))?T.permesso:T.nulla;};"
+            " r.onend=function(){window.__uxRec=null;b.classList.remove('on');b.textContent=T.parla;if(!preso&&!msg.textContent)msg.textContent=T.nulla;};"
+            " try{r.start();}catch(e){window.__uxRec=null;b.classList.remove('on');b.textContent=T.parla;msg.textContent=T.manca;}};"
+            "})();</script>" + _UX_JS_TOCCHI)
+
+
+def _ux_js_leggi_se_voce(testo):
+    """Legge la risposta ad alta voce solo se la frase era stata detta a voce."""
+    return ("<script>(function(){try{if(!window.__uxRispondiAVoce)return;window.__uxRispondiAVoce=0;"
+            "var u=new SpeechSynthesisUtterance(" + _ux_json.dumps(testo) + ");u.lang='it-IT';u.rate=0.95;"
+            "speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}})();</script>")
+
 
 def _ux_norm(s):
     s = _ux_ud.normalize("NFD", str(s or "").lower())
@@ -185,9 +224,20 @@ def _ux_js_guida(scheda, bottone, apri_menu=False):
 
 
 def _ux_js_ascolta(testo):
-    return ("<button type='button' class='ux-ascolta' onclick='(function(){try{var u=new SpeechSynthesisUtterance(" + _ux_h.escape(_ux_json.dumps(testo), quote=True) + ");"
-            "u.lang=\"it-IT\";u.rate=0.95;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}})()'>🔊 " + _ux_h.escape(t("Ascolta")) + "</button>"
-            "<style>.ux-ascolta{width:100%;min-height:48px;border-radius:14px;border:2px solid #ffd54f;background:#1d2a10;color:#fff;font-weight:800;font-size:16px;cursor:pointer}</style>")
+    """Pulsante «🔊 Ascolta»: legge il testo con la voce del telefono (gratis). Il tocco è raccolto da _UX_JS_TOCCHI."""
+    return ("<button type='button' class='ux-ascolta' data-testo='" + _ux_h.escape(testo, quote=True) + "'>🔊 " + _ux_h.escape(t("Ascolta")) + "</button>"
+            "<style>.ux-ascolta{width:100%;min-height:48px;border-radius:14px;border:2px solid #ffd54f;background:#1d2a10;color:#fff;font-weight:800;font-size:16px;cursor:pointer}</style>"
+            + _UX_JS_TOCCHI)
+
+
+# Un solo ascoltatore per tutta la pagina: Streamlit toglie gli «onclick» scritti nei pulsanti, quindi i tocchi si raccolgono qui.
+_UX_JS_TOCCHI = """<script>(function(){if(window.__uxTocchi)return;window.__uxTocchi=1;
+document.addEventListener('click',function(e){try{
+ var a=e.target.closest&&e.target.closest('.ux-ascolta');
+ if(a){var u=new SpeechSynthesisUtterance(a.getAttribute('data-testo')||'');u.lang='it-IT';u.rate=0.95;speechSynthesis.cancel();speechSynthesis.speak(u);return;}
+ var p=e.target.closest&&e.target.closest('.ux-parla');
+ if(p&&window.uxParla)window.uxParla(p);
+}catch(err){}},true);})();</script>"""
 
 
 _UX_CSS_GUIDA = """<style>
@@ -250,10 +300,11 @@ def ux_pannello_home():
     if "F" in _UXG:
         with st.container(key="ux_chiedi"):
             st.markdown(f"<div class='ux-t2'>💬 {_ux_h.escape(t('Dimmi che cosa devi fare'))}</div>"
-                        f"<div class='ux-s2'>{_ux_h.escape(t('Scrivilo con parole tue, oppure tocca il microfono 🎤 della tastiera del telefono e dillo a voce. Per esempio: «devo pagare la bolletta della luce».'))}</div>",
+                        f"<div class='ux-s2'>{_ux_h.escape(t('Scrivilo con parole tue, oppure tocca il pulsante verde «🎤 Tocca e parla» e dillo a voce. Per esempio: «devo pagare la bolletta della luce».'))}</div>",
                         unsafe_allow_html=True)
             # In un modulo (form): la frase e il tocco del pulsante partono insieme. Con una casella normale, sul telefono
             # il primo tocco a volte serviva solo a chiudere la tastiera e il pulsante sembrava non fare nulla.
+            st.html(_ux_js_parla(), unsafe_allow_javascript=True)
             with st.form("ux_form_frase", clear_on_submit=False, border=False, enter_to_submit=True):
                 st.text_input(t("Che cosa devi fare?"), key="ux_frase", placeholder=t("es. devo comprare il latte"), label_visibility="collapsed")
                 st.form_submit_button("🔎 " + t("Capisci e aiutami"), width="stretch", on_click=_ux_chiedi_capisci,
@@ -264,7 +315,10 @@ def ux_pannello_home():
                     if not (cap.get("frase") or "").strip():
                         st.warning("✍️ " + t("Prima scrivi nella casella qui sopra che cosa devi fare, poi tocca «Capisci e aiutami»."))
                     elif len([x for x in (cap.get("dubbi") or []) if x in _UX_C]) > 1:
-                        st.info("🤔 " + t("Non sono sicuro di aver capito. Quale di queste?"))
+                        _ux_dom = t("Non sono sicuro di aver capito. Quale di queste?")
+                        st.info("🤔 " + _ux_dom)
+                        _ux_voce = _ux_dom + " " + " ".join(t(_UX_C[x][2]) + "?" for x in cap["dubbi"] if x in _UX_C)
+                        st.html(_ux_js_ascolta(_ux_voce) + _ux_js_leggi_se_voce(_ux_voce), unsafe_allow_javascript=True)
                         for cid in [x for x in cap["dubbi"] if x in _UX_C]:
                             c = _UX_C[cid]
                             st.button(f"{c[1]}  {t(c[2])}", key=f"ux_dubbio_{cid}", width="stretch", on_click=_ux_inizia, args=(cid,))
@@ -273,11 +327,14 @@ def ux_pannello_home():
                     elif cap.get("c") in _UX_C:
                         c = _UX_C[cap["c"]]
                         st.success(t("Ho capito che vuoi:") + f" **{c[1]} {t(c[2])}**. " + t("Ti porto nel posto giusto e ti spiego cosa fare. Va bene?"))
+                        _ux_voce = t("Ho capito che vuoi:") + " " + t(c[2]) + ". " + t("Se va bene, tocca «Sì, portami lì».")
+                        st.html(_ux_js_ascolta(_ux_voce) + _ux_js_leggi_se_voce(_ux_voce), unsafe_allow_javascript=True)
                         st.button("✅ " + t("Sì, portami lì"), key="ux_cap_si", width="stretch", type="primary", on_click=_ux_inizia, args=(c[0],))
                         st.button("✖ " + t("No, scelgo io dall'elenco"), key="ux_cap_no", width="stretch",
                                   on_click=lambda: (ss.pop("ux_capito", None), ss.__setitem__("ux_elenco", True)))
                     else:
                         st.warning(t("Non ho capito bene. Prova con altre parole, oppure scegli dall'elenco qui sotto."))
+                        st.html(_ux_js_leggi_se_voce(t("Non ho capito bene. Prova con altre parole, oppure scegli dall'elenco qui sotto.")), unsafe_allow_javascript=True)
                         ss["ux_elenco"] = True
                     # la risposta si mette in mezzo allo schermo, così si vede anche appena si chiude la tastiera
                     if cap.pop("nuovo", False):
