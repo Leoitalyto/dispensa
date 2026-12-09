@@ -208,7 +208,7 @@ def ux_striscia_guida(corrente):
 # ---------------------------------------------------------------------------------------------------------------------
 def _ux_chiedi_capisci():
     frase = st.session_state.get("ux_frase", "")
-    st.session_state["ux_capito"] = {"frase": frase, "c": ux_capisci(frase)}
+    st.session_state["ux_capito"] = {"frase": frase, "c": ux_capisci(frase), "nuovo": True}
 
 
 def ux_pannello_home():
@@ -222,20 +222,29 @@ def ux_pannello_home():
             st.markdown(f"<div class='ux-t2'>💬 {_ux_h.escape(t('Dimmi che cosa devi fare'))}</div>"
                         f"<div class='ux-s2'>{_ux_h.escape(t('Scrivilo con parole tue, oppure tocca il microfono 🎤 della tastiera del telefono e dillo a voce. Per esempio: «devo pagare la bolletta della luce».'))}</div>",
                         unsafe_allow_html=True)
-            st.text_input(t("Che cosa devi fare?"), key="ux_frase", placeholder=t("es. devo comprare il latte"), label_visibility="collapsed",
-                          on_change=_ux_chiedi_capisci)
-            st.button("🔎 " + t("Capisci e aiutami"), key="ux_capisci_btn", width="stretch", on_click=_ux_chiedi_capisci)
+            # In un modulo (form): la frase e il tocco del pulsante partono insieme. Con una casella normale, sul telefono
+            # il primo tocco a volte serviva solo a chiudere la tastiera e il pulsante sembrava non fare nulla.
+            with st.form("ux_form_frase", clear_on_submit=False, border=False, enter_to_submit=True):
+                st.text_input(t("Che cosa devi fare?"), key="ux_frase", placeholder=t("es. devo comprare il latte"), label_visibility="collapsed")
+                st.form_submit_button("🔎 " + t("Capisci e aiutami"), width="stretch", on_click=_ux_chiedi_capisci)
             cap = ss.get("ux_capito")
-            if cap and cap.get("frase"):
-                if cap.get("c") in _UX_C:
-                    c = _UX_C[cap["c"]]
-                    st.success(t("Ho capito che vuoi:") + f" **{c[1]} {t(c[2])}**. " + t("Ti porto nel posto giusto e ti spiego cosa fare. Va bene?"))
-                    st.button("✅ " + t("Sì, portami lì"), key="ux_cap_si", width="stretch", type="primary", on_click=_ux_inizia, args=(c[0],))
-                    st.button("✖ " + t("No, scelgo io dall'elenco"), key="ux_cap_no", width="stretch",
-                              on_click=lambda: (ss.pop("ux_capito", None), ss.__setitem__("ux_elenco", True)))
-                else:
-                    st.warning(t("Non ho capito bene. Prova con altre parole, oppure scegli dall'elenco qui sotto."))
-                    ss["ux_elenco"] = True
+            if cap:
+                with st.container(key="ux_risposta"):
+                    if not (cap.get("frase") or "").strip():
+                        st.warning("✍️ " + t("Prima scrivi nella casella qui sopra che cosa devi fare, poi tocca «Capisci e aiutami»."))
+                    elif cap.get("c") in _UX_C:
+                        c = _UX_C[cap["c"]]
+                        st.success(t("Ho capito che vuoi:") + f" **{c[1]} {t(c[2])}**. " + t("Ti porto nel posto giusto e ti spiego cosa fare. Va bene?"))
+                        st.button("✅ " + t("Sì, portami lì"), key="ux_cap_si", width="stretch", type="primary", on_click=_ux_inizia, args=(c[0],))
+                        st.button("✖ " + t("No, scelgo io dall'elenco"), key="ux_cap_no", width="stretch",
+                                  on_click=lambda: (ss.pop("ux_capito", None), ss.__setitem__("ux_elenco", True)))
+                    else:
+                        st.warning(t("Non ho capito bene. Prova con altre parole, oppure scegli dall'elenco qui sotto."))
+                        ss["ux_elenco"] = True
+                    # la risposta si mette in mezzo allo schermo, così si vede anche appena si chiude la tastiera
+                    if cap.pop("nuovo", False):
+                        st.html("<script>setTimeout(function(){var e=document.querySelector('.st-key-ux_risposta');"
+                                "if(e)e.scrollIntoView({behavior:'auto',block:'center'})},350)</script>", unsafe_allow_javascript=True)
     if "E" in _UXG:
         guidata = _ux_guidata()
         aperto = guidata or ss.get("ux_elenco", False)
