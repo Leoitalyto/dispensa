@@ -30,7 +30,7 @@ _UX_COMPITI = [
     ("spesa", "🛒", "Fare la lista della spesa", "dispensa", [
         ("Spesa", None, "Si è aperta la scheda «Spesa»: qui c'è la tua lista. Scrivi quello che devi comprare e salvalo."),
         ("Spesa", None, "Al supermercato, tocca le cose che hai preso per spuntarle."),
-    ], ["spesa", "~comprare", "da comprare", "lista della spesa", "~lista", "supermercat", "negozio"]),
+    ], ["~spesa", "~comprare", "da comprare", "lista della spesa", "~lista", "~supermercat", "~negozio"]),
     ("medicinale", "💊", "Aggiungere un medicinale", "salute", [
         ("Medicinali", "Aggiungi medicinale", "Tocca «➕ Aggiungi medicinale» (è illuminato)."),
         ("Medicinali", None, "Scrivi il nome del medicinale e la scadenza che trovi sulla scatola, poi salva. Comparirà «✅ Salvato»."),
@@ -55,7 +55,7 @@ _UX_COMPITI = [
     ("promemoria", "⏰", "Ricordarmi una scadenza (rata, affitto, tassa…)", "scadenziario", [
         (None, "Nuova scadenza personale", "Tocca «➕ Nuova scadenza personale» (è illuminato)."),
         (None, None, "Scrivi che cosa devi ricordare (per esempio «Rata della macchina») e il giorno. Salva: l'app te lo ricorderà."),
-    ], ["ricord", "promemoria", "rata", "rate", "affitto", "tassa", "tasse", "imu", "tari", "bollo", "scadenza personale", "~pagare", "~pago"]),
+    ], ["~ricord", "promemoria", "rata", "rate", "affitto", "tassa", "tasse", "imu", "tari", "bollo", "scadenza personale", "~pagare", "~pago"]),
     ("messaggio", "💬", "Scrivere un messaggio a un familiare", "chat", [
         (None, None, "Scegli la persona a cui vuoi scrivere toccando il suo nome."),
         (None, "Invia", "Scrivi il messaggio in basso e tocca «Invia»."),
@@ -66,6 +66,43 @@ _UX_COMPITI = [
     ("farmacia", "🔎", "Trovare una farmacia aperta", "salute", [
         (None, "Trova una farmacia aperta", "Tocca «🔎 Trova una farmacia aperta» (è illuminato)."),
     ], ["farmacia aperta", "farmacia di turno", "farmacia", "farmacie"]),
+    ("offerte", "🏆", "Trovare dove costa meno e le offerte", "spesa_smart", [
+        (None, "Dove costa meno", "Tocca «🏆 Dove costa meno» (è illuminato): vedi in quale negozio i tuoi prodotti costano meno."),
+        (None, "Offerte interessanti", "Per le offerte dei volantini tocca «🔥 Offerte interessanti»."),
+    ], ["offert", "volantin", "sconto", "sconti", "costa meno", "risparmi", "conviene", "prezzi", "supermercato piu"]),
+    ("prezzo", "⚡", "Segnare il prezzo di un prodotto", "spesa_smart", [
+        (None, "Inserisci un prezzo", "Tocca «⚡ Inserisci un prezzo» (è illuminato), poi scrivi prodotto, negozio e prezzo, e salva."),
+    ], ["prezzo", "quanto costa", "costava", "~segnare il prezzo"]),
+    ("scontrino", "🧾", "Caricare uno scontrino della spesa", "spesa_smart", [
+        (None, "Scontrino", "Tocca «🧾 Scontrino» (è illuminato) e fotografa lo scontrino: l'app legge prodotti e prezzi."),
+    ], ["scontrin"]),
+    ("busta", "💶", "Vedere o caricare la busta paga", "lavoro", [
+        (None, "Buste paga", "Tocca «💶 Buste paga» (è illuminato): qui carichi la busta paga del mese e la controlli."),
+    ], ["busta paga", "buste paga", "stipendio", "cedolino", "tredicesima", "~lavoro"]),
+    ("ore", "📒", "Segnare le ore di lavoro", "lavoro", [
+        (None, "Foglio ore", "Tocca «📒 Foglio ore» (è illuminato) e segna le ore del giorno."),
+        (None, "Controllo ore", "Per confrontare le ore segnate con la busta paga tocca «🧮 Controllo ore»."),
+    ], ["ore di lavoro", "foglio ore", "straordinar", "turno", "turni", "timbratur", "ore lavorate"]),
+    ("auto", "🚗", "Bollo, assicurazione o revisione dell'auto", "auto", [
+        (None, "Imposta le scadenze", "Sei nella sezione Auto. Se c'è «⏰ Imposta le scadenze» (illuminato), toccalo; altrimenti scegli la tua auto e apri le sue scadenze."),
+        (None, None, "Scrivi la data del bollo, dell'assicurazione o della revisione e salva: l'app te lo ricorderà prima."),
+    ], ["auto", "macchina", "bollo", "assicurazion", "revision", "tagliando", "veicolo", "moto"]),
+    ("patente", "🪪", "Patente e multe", "auto", [
+        (None, "Patente e multe", "Tocca «🪪 Patente e multe» (è illuminato): qui trovi la patente, i punti e le multe."),
+    ], ["multa", "multe", "punti della patente", "punti patente"]),
+    ("animale", "🐾", "Aggiungere un animale o le sue visite dal veterinario", "animali", [
+        (None, "Aggiungi animale", "Se l'animale non c'è ancora, tocca «➕ Aggiungi animale» (è illuminato)."),
+        (None, None, "Tocca il nome dell'animale per segnare vaccini, visite dal veterinario e medicine."),
+    ], ["animal", "cane", "gatto", "veterinar", "cucciol", "antiparassit"]),
+    ("compleanno", "🎂", "Ricordare un compleanno", "utilita", [
+        (None, "Compleanni", "Tocca «Compleanni» (è illuminato) e aggiungi la persona con la sua data di nascita."),
+    ], ["compleann", "anniversari", "festeggi", "auguri"]),
+    ("copia", "🛟", "Fare una copia di sicurezza dei dati", "utilita", [
+        (None, "Copia di sicurezza", "Tocca «🛟 Copia di sicurezza, ripristino e spazio» (è illuminato) e segui le istruzioni."),
+    ], ["copia di sicurezza", "backup", "salvare tutto", "ripristin"]),
+    ("cestino", "🗑️", "Ritrovare una cosa cancellata", "utilita", [
+        (None, "Cestino", "Apri «🗑️ Cestino» (è illuminato): lì ci sono le cose cancellate, e puoi rimetterle a posto."),
+    ], ["cestino", "cancellat", "eliminat", "ho cancellato", "recuper", "sparit"]),
     ("menu", "🔑", "Cambiare la password, la lingua o uscire", "", [
         (None, None, "Si è aperto il menu a sinistra: lì trovi «Esci», la password e la lingua. Per chiuderlo tocca fuori dal menu."),
     ], ["password", "~uscire", "~esci ", "~esco", "lingua", "disconnett", "logout"]),
@@ -210,7 +247,7 @@ def _ux_js_guida(scheda, bottone, apri_menu=False):
             "if(window._uxLuceT){clearInterval(window._uxLuceT);}"
             "document.querySelectorAll('[data-uxluce]').forEach(function(x){x.removeAttribute('data-uxluce')});"
             "var n=0,schedaFatta=!S,scorso=false;"
-            "function trova(){return [].slice.call(document.querySelectorAll('button,[data-testid=stWidgetLabel],label,input,h3,h4')).filter(function(x){"
+            "function trova(){return [].slice.call(document.querySelectorAll('button,summary,[data-testid=stWidgetLabel],label,input,h3,h4')).filter(function(x){"
             "  var tx=(x.innerText||x.getAttribute('aria-label')||'');return x.offsetParent&&tx.indexOf(B)>=0})[0];}"
             "function giro(){n++;"
             " if(M){var mb=document.querySelector('[data-testid=stExpandSidebarButton]');if(mb){mb.click();M=false;}}"
