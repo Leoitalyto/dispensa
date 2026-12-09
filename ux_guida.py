@@ -22,15 +22,15 @@ _UX_COMPITI = [
         ("Aggiungi", "Nome del prodotto", "Scrivi il nome del prodotto. Se hai la confezione in mano puoi anche inquadrare il codice a barre: l'app compila da sola."),
         ("Aggiungi", "Quante unità", "Scrivi quante confezioni hai e, se c'è, la data di scadenza stampata sulla confezione."),
         ("Aggiungi", "Salva in dispensa", "Tocca «💾 Salva in dispensa». Quando compare «✅ Salvato», il prodotto è nella tua dispensa."),
-    ], ["prodott", "dispensa", "cibo", "alimen", "confezion", "scatol", "barattol", "aggiung", "ho comprato", "ho preso", "comprato", "messo in"]),
+    ], ["prodott", "dispensa", "cibo", "alimen", "confezion", "scatol", "barattol", "latte", "pasta", "~aggiung", "~ho comprato", "~ho preso", "~comprato", "~messo in"]),
     ("scadenze", "⏰", "Vedere cosa sta per scadere", "scadenziario", [
         (None, "Scadute", "Qui trovi tutte le scadenze di VitaMemo in un posto solo: quelle già passate, quelle di oggi, dei prossimi 7 e 30 giorni."),
         (None, "Cerca e filtra", "Se cerchi una cosa precisa, tocca «🔎 Cerca e filtra» e scrivi una parola."),
-    ], ["scade", "scadut", "in scadenza", "cosa scade", "scadenze"]),
+    ], ["~scade", "scadut", "in scadenza", "cosa scade", "scadenze"]),
     ("spesa", "🛒", "Fare la lista della spesa", "dispensa", [
         ("Spesa", None, "Si è aperta la scheda «Spesa»: qui c'è la tua lista. Scrivi quello che devi comprare e salvalo."),
         ("Spesa", None, "Al supermercato, tocca le cose che hai preso per spuntarle."),
-    ], ["spesa", "comprare", "da comprare", "lista", "supermercat", "negozio"]),
+    ], ["spesa", "~comprare", "da comprare", "lista della spesa", "~lista", "supermercat", "negozio"]),
     ("medicinale", "💊", "Aggiungere un medicinale", "salute", [
         ("Medicinali", "Aggiungi medicinale", "Tocca «➕ Aggiungi medicinale» (è illuminato)."),
         ("Medicinali", None, "Scrivi il nome del medicinale e la scadenza che trovi sulla scatola, poi salva. Comparirà «✅ Salvato»."),
@@ -43,14 +43,23 @@ _UX_COMPITI = [
         (None, "Aggiungi un documento", "Tocca «➕ Aggiungi un documento» (è illuminato)."),
         (None, None, "Scegli che documento è, scrivi la scadenza e fai una foto o carica il file. L'app ti avviserà 6 e 3 mesi prima della scadenza."),
     ], ["document", "carta d'identita", "carta di identita", "identita", " patente", " passaporto", "tessera", "codice fiscale"]),
-    ("bolletta", "💡", "Ricordarmi di pagare una bolletta o una scadenza", "scadenziario", [
+    ("bolletta", "💡", "Inserire una bolletta o una fattura arrivata", "casa", [
+        ("Documenti", "Scatta foto", "Sei in Casa, scheda «📚 Documenti». Tocca «📷 Scatta foto» (è illuminato) e fotografa la bolletta, oppure carica il PDF che ti è arrivato."),
+        ("Documenti", None, "L'app legge da sola ente, importo e scadenza e te li propone: controllali e salva. Se la bolletta non è ancora pagata, l'app te lo ricorderà prima della scadenza."),
+    ], ["bollett", "fattur", "luce", "gas", "acqua", "enel", "telefono", "internet", "~pagare", "~pago", "~arrivata", "~arrivato"]),
+    ("ricevuta", "🧾", "Aggiungere la ricevuta di una bolletta pagata", "casa", [
+        ("Documenti", "Scatta foto", "Sei in Casa, scheda «📚 Documenti». Tocca «📷 Scatta foto» (è illuminato) e fotografa la ricevuta, oppure carica il PDF o la schermata del pagamento."),
+        ("Documenti", "Allega come ricevuta", "L'app riconosce che è una ricevuta e cerca da sola la bolletta giusta. Se è quella, tocca «✅ Allega come ricevuta di pagamento»: la bolletta risulta pagata."),
+        ("Documenti", "I tuoi documenti", "Altro modo: scorri fino a «📚 I tuoi documenti», apri la bolletta e tocca «📎 Aggiungi ricevute»."),
+    ], ["ricevut", "quietanz", "contabile", "bonifico", "bollettino pagato", "ho pagato", "pagata", "pagato", "bollett", "fattur", "~aggiung", "~allega"]),
+    ("promemoria", "⏰", "Ricordarmi una scadenza (rata, affitto, tassa…)", "scadenziario", [
         (None, "Nuova scadenza personale", "Tocca «➕ Nuova scadenza personale» (è illuminato)."),
-        (None, None, "Scrivi cosa devi pagare (per esempio «Bolletta della luce») e il giorno. Salva: l'app te lo ricorderà."),
-    ], ["bollett", "pagare", "pagamento", "pago", "rata", "affitto", "condominio", "tassa", "ricord", "promemoria", "luce", "gas"]),
+        (None, None, "Scrivi che cosa devi ricordare (per esempio «Rata della macchina») e il giorno. Salva: l'app te lo ricorderà."),
+    ], ["ricord", "promemoria", "rata", "rate", "affitto", "tassa", "tasse", "imu", "tari", "bollo", "scadenza personale", "~pagare", "~pago"]),
     ("messaggio", "💬", "Scrivere un messaggio a un familiare", "chat", [
         (None, None, "Scegli la persona a cui vuoi scrivere toccando il suo nome."),
         (None, "Invia", "Scrivi il messaggio in basso e tocca «Invia»."),
-    ], ["messaggio", "messaggi", "scrivere a", "scrivo a", "chat", "dire a", "avvisare"]),
+    ], ["messaggio", "messaggi", "~scrivere a", "~scrivo a", "chat", "~dire a", "~avvisare"]),
     ("appuntamento", "📅", "Segnare un appuntamento", "salute", [
         (None, "Appuntamenti", "Tocca «📅 Appuntamenti» (è illuminato): lì trovi e aggiungi tutti gli appuntamenti."),
     ], ["appuntament", "prenotaz", "prenotato", "incontro"]),
@@ -59,7 +68,7 @@ _UX_COMPITI = [
     ], ["farmacia aperta", "farmacia di turno", "farmacia", "farmacie"]),
     ("menu", "🔑", "Cambiare la password, la lingua o uscire", "", [
         (None, None, "Si è aperto il menu a sinistra: lì trovi «Esci», la password e la lingua. Per chiuderlo tocca fuori dal menu."),
-    ], ["password", "uscire", "esci", "esco", "lingua", "disconnett", "logout"]),
+    ], ["password", "~uscire", "~esci ", "~esco", "lingua", "disconnett", "logout"]),
 ]
 _UX_C = {c[0]: c for c in _UX_COMPITI}
 
@@ -69,17 +78,38 @@ def _ux_norm(s):
     return "".join(ch for ch in s if _ux_ud.category(ch) != "Mn").replace("’", "'")
 
 
-def ux_capisci(frase):
-    """F: il compito più probabile per una frase (o None). Solo parole chiave: gratis, senza internet."""
+def _ux_punti(f, chiavi):
+    """Le parole che indicano la COSA (bolletta, ricevuta, medicinale…) valgono 3; i verbi generici (con «~»: aggiungere, pagare…) valgono 1."""
+    p = 0
+    for k in chiavi:
+        debole = k.startswith("~")
+        k = _ux_norm(k.lstrip("~"))
+        if k and k in f:
+            p += 1 if debole else (3 + (1 if " " in k.strip() else 0))
+    return p
+
+
+def ux_classifica(frase):
+    """F: i compiti in ordine dal più probabile, [(punti, id)], solo quelli con almeno un punto."""
     f = " " + _ux_norm(frase) + " "
     if len(f.strip()) < 3:
-        return None
-    migliore, punti = None, 0
-    for c in _UX_COMPITI:
-        p = sum((2 if " " in k else 1) for k in c[5] if _ux_norm(k) in f)
-        if p > punti:
-            migliore, punti = c, p
-    return migliore[0] if migliore else None
+        return []
+    r = sorted(((_ux_punti(f, c[5]), i, c[0]) for i, c in enumerate(_UX_COMPITI)), key=lambda x: (-x[0], x[1]))
+    return [(p, cid) for p, _, cid in r if p > 0]
+
+
+def ux_capisci(frase):
+    """F: il compito più probabile per una frase (o None). Solo parole chiave: gratis, senza internet."""
+    r = ux_classifica(frase)
+    return r[0][1] if r else None
+
+
+def ux_capisci_dubbi(frase):
+    """F: il compito più probabile e, se ce n'è uno quasi altrettanto probabile, anche quello (per chiedere «quale dei due?»)."""
+    r = ux_classifica(frase)
+    if not r:
+        return []
+    return [cid for p, cid in r[:3] if p >= 3 and p >= r[0][0] - 1] or [r[0][1]]
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -141,7 +171,7 @@ def _ux_js_guida(scheda, bottone, apri_menu=False):
             "if(window._uxLuceT){clearInterval(window._uxLuceT);}"
             "document.querySelectorAll('[data-uxluce]').forEach(function(x){x.removeAttribute('data-uxluce')});"
             "var n=0,schedaFatta=!S,scorso=false;"
-            "function trova(){return [].slice.call(document.querySelectorAll('button,[data-testid=stWidgetLabel],label,input')).filter(function(x){"
+            "function trova(){return [].slice.call(document.querySelectorAll('button,[data-testid=stWidgetLabel],label,input,h3,h4')).filter(function(x){"
             "  var tx=(x.innerText||x.getAttribute('aria-label')||'');return x.offsetParent&&tx.indexOf(B)>=0})[0];}"
             "function giro(){n++;"
             " if(M){var mb=document.querySelector('[data-testid=stExpandSidebarButton]');if(mb){mb.click();M=false;}}"
@@ -208,7 +238,7 @@ def ux_striscia_guida(corrente):
 # ---------------------------------------------------------------------------------------------------------------------
 def _ux_chiedi_capisci():
     frase = st.session_state.get("ux_frase", "")
-    st.session_state["ux_capito"] = {"frase": frase, "c": ux_capisci(frase), "nuovo": True}
+    st.session_state["ux_capito"] = {"frase": frase, "c": ux_capisci(frase), "dubbi": ux_capisci_dubbi(frase), "nuovo": True}
 
 
 def ux_pannello_home():
@@ -226,12 +256,19 @@ def ux_pannello_home():
             # il primo tocco a volte serviva solo a chiudere la tastiera e il pulsante sembrava non fare nulla.
             with st.form("ux_form_frase", clear_on_submit=False, border=False, enter_to_submit=True):
                 st.text_input(t("Che cosa devi fare?"), key="ux_frase", placeholder=t("es. devo comprare il latte"), label_visibility="collapsed")
-                st.form_submit_button("🔎 " + t("Capisci e aiutami"), width="stretch", on_click=_ux_chiedi_capisci)
+                st.form_submit_button("🔎 " + t("Capisci e aiutami"), width="stretch", on_click=_ux_chiedi_capisci, _chiudi=False)
             cap = ss.get("ux_capito")
             if cap:
                 with st.container(key="ux_risposta"):
                     if not (cap.get("frase") or "").strip():
                         st.warning("✍️ " + t("Prima scrivi nella casella qui sopra che cosa devi fare, poi tocca «Capisci e aiutami»."))
+                    elif len([x for x in (cap.get("dubbi") or []) if x in _UX_C]) > 1:
+                        st.info("🤔 " + t("Non sono sicuro di aver capito. Quale di queste?"))
+                        for cid in [x for x in cap["dubbi"] if x in _UX_C]:
+                            c = _UX_C[cid]
+                            st.button(f"{c[1]}  {t(c[2])}", key=f"ux_dubbio_{cid}", width="stretch", on_click=_ux_inizia, args=(cid,))
+                        st.button("✖ " + t("Nessuna, scelgo io dall'elenco"), key="ux_cap_no", width="stretch",
+                                  on_click=lambda: (ss.pop("ux_capito", None), ss.__setitem__("ux_elenco", True)))
                     elif cap.get("c") in _UX_C:
                         c = _UX_C[cap["c"]]
                         st.success(t("Ho capito che vuoi:") + f" **{c[1]} {t(c[2])}**. " + t("Ti porto nel posto giusto e ti spiego cosa fare. Va bene?"))
