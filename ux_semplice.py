@@ -16,7 +16,7 @@
 # Nessuna funzione viene tolta o cambiata: cambia solo come si vede e come si trova.
 # ---------------------------------------------------------------------------------------------------------------------
 
-_UX_TUTTI = ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J")
+_UX_TUTTI = ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K")
 
 
 def ux_gruppi():
@@ -107,6 +107,8 @@ def ux_barra_sezione(corrente):
             ux_scorciatoie(corrente)
         except Exception:
             pass
+    if "K" in _UX:                                                   # K: «Dona con PayPal» in fondo alla sezione
+        st.markdown(_UX_CSS_K_SEZIONE, unsafe_allow_html=True)
     if "J" in _UX:                                                   # J: «Pagine in ordine»
         try:
             ux_pagina_ordine(corrente)
@@ -219,6 +221,24 @@ def ux_p(x):
 if "B" in _UX:
     try:
         st.markdown(_UX_CSS_B.replace("__MENU__", t("Menu · esci, password, lingua")), unsafe_allow_html=True)
+    except Exception:
+        pass
+
+# K — «DONA CON PAYPAL» AL SUO POSTO. Il badge stava fisso in alto a sinistra, sopra la scritta «Menu · esci, password, lingua».
+# Ora è dentro la pagina, centrato e un po' più grande, con le stesse onde di luce: sulla Home subito sotto i 12 pulsanti,
+# nelle sezioni in fondo alla pagina. Solo stile: la donazione funziona come prima. Si spegne con K in ux_gruppi.
+_UX_CSS_K = """<style>
+html body .st-key-dn_badge{position:relative !important;top:auto !important;left:auto !important;right:auto !important;
+ margin:18px auto 22px !important;transform:scale(1.35);transform-origin:center;z-index:1 !important}
+html body .st-key-dn_badge::before,html body .st-key-dn_badge::after{left:0 !important}
+html body [data-testid='stLayoutWrapper']:has(> .st-key-dn_badge){display:flex !important;justify-content:center !important}
+</style>"""
+_UX_CSS_K_SEZIONE = ("<style>[data-testid='stMainBlockContainer'] > [data-testid='stVerticalBlock'] > .st-key-dn_badge,"
+                     "[data-testid='stMainBlockContainer'] > [data-testid='stVerticalBlock'] > [data-testid='stLayoutWrapper']:has(> .st-key-dn_badge)"
+                     "{order:95}</style>")                          # nelle sezioni: in fondo, dopo le «altre cose»
+if "K" in _UX:
+    try:
+        st.markdown(_UX_CSS_K, unsafe_allow_html=True)
     except Exception:
         pass
 
