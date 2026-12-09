@@ -16,7 +16,7 @@
 # Nessuna funzione viene tolta o cambiata: cambia solo come si vede e come si trova.
 # ---------------------------------------------------------------------------------------------------------------------
 
-_UX_TUTTI = ("A", "B", "C", "D", "E", "F", "G", "H")
+_UX_TUTTI = ("A", "B", "C", "D", "E", "F", "G", "H", "I")
 
 
 def ux_gruppi():
