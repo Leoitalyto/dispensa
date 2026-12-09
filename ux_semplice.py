@@ -8,6 +8,7 @@
 #   C  Pulsanti e testi leggibili: pulsanti alti almeno 48 px, testi piccoli ingranditi, barra delle schede senza voci
 #      nascoste, omino un po' più piccolo.
 #   D  Scorciatoie in Salute: in cima, quattro pulsanti grandi che portano subito al punto giusto della pagina (non si sposta niente).
+#   E, F  Modalità guidata e «Dimmi che cosa devi fare»: nel file ux_guida.py.
 #   G  Conferme ed errori: «✅ Salvato» dopo ogni salvataggio; se un salvataggio non riesce, un messaggio semplice che dice cosa fare.
 #
 # INTERRUTTORE: nei Secrets dell'app la riga   ux_gruppi = "A,B,C,D,G"   (scrivi solo i gruppi che vuoi; "nessuno" = tutti spenti).
@@ -15,7 +16,7 @@
 # Nessuna funzione viene tolta o cambiata: cambia solo come si vede e come si trova.
 # ---------------------------------------------------------------------------------------------------------------------
 
-_UX_TUTTI = ("A", "B", "C", "D", "G")
+_UX_TUTTI = ("A", "B", "C", "D", "E", "F", "G")
 
 
 def ux_gruppi():
@@ -95,6 +96,11 @@ def ux_barra_sezione(corrente):
         with st.container(key="ux_altre"):
             st.button(("✖ " + t("Chiudi l'elenco delle sezioni")) if aperte else ("🔀 " + t("Vai a un'altra sezione")),
                       key="ux_altre_btn", width="stretch", on_click=_ux_alterna_altre)
+    if "ux_striscia_guida" in globals():                              # E: la striscia «Passo 1 di 3», subito sotto «Sei in»
+        try:
+            ux_striscia_guida(corrente)
+        except Exception:
+            pass
     if "D" in _UX and corrente in _UX_SCORCIATOIE:
         try:
             ux_scorciatoie(corrente)

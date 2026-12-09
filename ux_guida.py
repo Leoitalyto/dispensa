@@ -1,0 +1,270 @@
+# ---------------------------------------------------------------------------------------------------------------------
+# UX GUIDA — gruppi E e F (stesso interruttore degli altri: ux_gruppi nei Secrets; senza la riga sono accesi).
+#
+#   E  Modalità guidata (facoltativa, scelta da ogni persona): sulla Home «🧭 Che cosa vuoi fare?» con frasi semplici.
+#      Toccandone una l'app porta nella sezione giusta, apre la scheda giusta, illumina il pulsante da toccare e
+#      accompagna «Passo 1 di 3» con «Indietro», «Avanti», «Ascolta» (voce del telefono) ed «Esci dalla guida».
+#      La guida non tocca mai quello che hai scritto: tornare indietro non cancella niente.
+#   F  «Dimmi che cosa devi fare»: si scrive (o si detta col microfono) una frase come «devo pagare una bolletta»;
+#      l'app capisce con parole chiave (gratis, senza internet, senza IA a pagamento), dice cosa ha capito e chiede
+#      conferma prima di portarti lì. Non salva e non cambia mai niente da sola.
+# ---------------------------------------------------------------------------------------------------------------------
+import html as _ux_h
+import json as _ux_json
+import re as _ux_re
+import unicodedata as _ux_ud
+
+_UXG = ux_gruppi() if "ux_gruppi" in globals() else set()
+
+# ogni compito: (id, icona, frase, sezione, passi, parole chiave). Un passo: (scheda da aprire, testo del pulsante da illuminare, spiegazione)
+_UX_COMPITI = [
+    ("prodotto", "🥫", "Aggiungere un prodotto alla dispensa", "dispensa", [
+        ("Aggiungi", "Nome del prodotto", "Scrivi il nome del prodotto. Se hai la confezione in mano puoi anche inquadrare il codice a barre: l'app compila da sola."),
+        ("Aggiungi", "Quante unità", "Scrivi quante confezioni hai e, se c'è, la data di scadenza stampata sulla confezione."),
+        ("Aggiungi", "Salva in dispensa", "Tocca «💾 Salva in dispensa». Quando compare «✅ Salvato», il prodotto è nella tua dispensa."),
+    ], ["prodott", "dispensa", "cibo", "alimen", "confezion", "scatol", "barattol", "aggiung", "ho comprato", "ho preso", "comprato", "messo in"]),
+    ("scadenze", "⏰", "Vedere cosa sta per scadere", "scadenziario", [
+        (None, "Scadute", "Qui trovi tutte le scadenze di VitaMemo in un posto solo: quelle già passate, quelle di oggi, dei prossimi 7 e 30 giorni."),
+        (None, "Cerca e filtra", "Se cerchi una cosa precisa, tocca «🔎 Cerca e filtra» e scrivi una parola."),
+    ], ["scade", "scadut", "in scadenza", "cosa scade", "scadenze"]),
+    ("spesa", "🛒", "Fare la lista della spesa", "dispensa", [
+        ("Spesa", None, "Si è aperta la scheda «Spesa»: qui c'è la tua lista. Scrivi quello che devi comprare e salvalo."),
+        ("Spesa", None, "Al supermercato, tocca le cose che hai preso per spuntarle."),
+    ], ["spesa", "comprare", "da comprare", "lista", "supermercat", "negozio"]),
+    ("medicinale", "💊", "Aggiungere un medicinale", "salute", [
+        ("Medicinali", "Aggiungi medicinale", "Tocca «➕ Aggiungi medicinale» (è illuminato)."),
+        ("Medicinali", None, "Scrivi il nome del medicinale e la scadenza che trovi sulla scatola, poi salva. Comparirà «✅ Salvato»."),
+    ], ["medicin", "farmaco", "farmaci", "pastigl", "compress", "sciropp", "gocce", "pillol"]),
+    ("visita", "🩺", "Segnare una visita o un esame", "salute", [
+        ("Visite", None, "Si è aperta la scheda «Visite»: qui segni visite, esami e referti."),
+        ("Visite", "Aggiungi", "Tocca il pulsante per aggiungere (è illuminato), scrivi la data e il tipo di visita, poi salva."),
+    ], ["visita", "esame", "esami", "analisi", "dottore", "medico", "referto", "ecografia", "radiografia"]),
+    ("documento", "🪪", "Conservare un documento (carta d'identità, patente…)", "documenti", [
+        (None, "Aggiungi un documento", "Tocca «➕ Aggiungi un documento» (è illuminato)."),
+        (None, None, "Scegli che documento è, scrivi la scadenza e fai una foto o carica il file. L'app ti avviserà 6 e 3 mesi prima della scadenza."),
+    ], ["document", "carta d'identita", "carta di identita", "identita", " patente", " passaporto", "tessera", "codice fiscale"]),
+    ("bolletta", "💡", "Ricordarmi di pagare una bolletta o una scadenza", "scadenziario", [
+        (None, "Nuova scadenza personale", "Tocca «➕ Nuova scadenza personale» (è illuminato)."),
+        (None, None, "Scrivi cosa devi pagare (per esempio «Bolletta della luce») e il giorno. Salva: l'app te lo ricorderà."),
+    ], ["bollett", "pagare", "pagamento", "pago", "rata", "affitto", "condominio", "tassa", "ricord", "promemoria", "luce", "gas"]),
+    ("messaggio", "💬", "Scrivere un messaggio a un familiare", "chat", [
+        (None, None, "Scegli la persona a cui vuoi scrivere toccando il suo nome."),
+        (None, "Invia", "Scrivi il messaggio in basso e tocca «Invia»."),
+    ], ["messaggio", "messaggi", "scrivere a", "scrivo a", "chat", "dire a", "avvisare"]),
+    ("appuntamento", "📅", "Segnare un appuntamento", "salute", [
+        (None, "Appuntamenti", "Tocca «📅 Appuntamenti» (è illuminato): lì trovi e aggiungi tutti gli appuntamenti."),
+    ], ["appuntament", "prenotaz", "prenotato", "incontro"]),
+    ("farmacia", "🔎", "Trovare una farmacia aperta", "salute", [
+        (None, "Trova una farmacia aperta", "Tocca «🔎 Trova una farmacia aperta» (è illuminato)."),
+    ], ["farmacia aperta", "farmacia di turno", "farmacia", "farmacie"]),
+    ("menu", "🔑", "Cambiare la password, la lingua o uscire", "", [
+        (None, None, "Si è aperto il menu a sinistra: lì trovi «Esci», la password e la lingua. Per chiuderlo tocca fuori dal menu."),
+    ], ["password", "uscire", "esci", "esco", "lingua", "disconnett", "logout"]),
+]
+_UX_C = {c[0]: c for c in _UX_COMPITI}
+
+
+def _ux_norm(s):
+    s = _ux_ud.normalize("NFD", str(s or "").lower())
+    return "".join(ch for ch in s if _ux_ud.category(ch) != "Mn").replace("’", "'")
+
+
+def ux_capisci(frase):
+    """F: il compito più probabile per una frase (o None). Solo parole chiave: gratis, senza internet."""
+    f = " " + _ux_norm(frase) + " "
+    if len(f.strip()) < 3:
+        return None
+    migliore, punti = None, 0
+    for c in _UX_COMPITI:
+        p = sum((2 if " " in k else 1) for k in c[5] if _ux_norm(k) in f)
+        if p > punti:
+            migliore, punti = c, p
+    return migliore[0] if migliore else None
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# preferenza della persona (salvata nel suo file, così resta anche al prossimo accesso)
+# ---------------------------------------------------------------------------------------------------------------------
+def _ux_guidata():
+    ss = st.session_state
+    if "ux_guidata" not in ss:
+        try:
+            ss["ux_guidata"] = bool((carica_dati(crea_archivio(), percorso_mio()) or {}).get("ux_guidata", False))
+        except Exception:
+            ss["ux_guidata"] = False
+    return bool(ss["ux_guidata"])
+
+
+def _ux_imposta_guidata(valore):
+    st.session_state["ux_guidata"] = bool(valore)
+    st.session_state.pop("ux_elenco", None)                           # spenta: l'elenco torna chiuso
+    try:
+        salva_file(percorso_mio(), lambda d: d.__setitem__("ux_guidata", bool(valore)), "Modalità guidata " + ("accesa" if valore else "spenta"))
+    except Exception:
+        pass                                                          # la scelta vale comunque per questa volta
+
+
+def _ux_inizia(cid):
+    ss = st.session_state
+    ss["ux_guida"] = {"c": cid, "p": 0}
+    ss.pop("ux_capito", None)
+    ss.pop("ux_elenco", None)
+    c = _UX_C[cid]
+    if c[3]:
+        if "vm_apri" in globals():
+            vm_apri(c[3])
+        elif "nav_vai" in globals():
+            nav_vai(c[3])
+    else:
+        ss["ux_apri_menu"] = True
+
+
+def _ux_esci():
+    st.session_state.pop("ux_guida", None)
+
+
+def _ux_passo(delta):
+    g = st.session_state.get("ux_guida")
+    if g:
+        g["p"] = max(0, min(len(_UX_C[g["c"]][4]) - 1, g["p"] + delta))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# il programmino che apre la scheda giusta e illumina il pulsante (gira nel telefono, non cambia i dati)
+# ---------------------------------------------------------------------------------------------------------------------
+def _ux_js_guida(scheda, bottone, apri_menu=False):
+    """Apre la scheda giusta e illumina il pulsante. Il segno è un attributo (data-uxluce) che il ridisegno di Streamlit
+    non cancella; per 30 secondi lo si rimette se la pagina viene ridisegnata."""
+    return ("<style>[data-uxluce]{outline:4px solid #ffd54f !important;outline-offset:3px;border-radius:14px;animation:uxLuce 1.1s ease-in-out infinite}"
+            "@keyframes uxLuce{0%,100%{box-shadow:0 0 0 0 rgba(255,213,79,.9)}50%{box-shadow:0 0 18px 6px rgba(255,213,79,.9)}}</style>"
+            "<script>(function(){var S=" + _ux_json.dumps(scheda or "") + ",B=" + _ux_json.dumps(bottone or "") + ",M=" + ("true" if apri_menu else "false") + ";"
+            "if(window._uxLuceT){clearInterval(window._uxLuceT);}"
+            "document.querySelectorAll('[data-uxluce]').forEach(function(x){x.removeAttribute('data-uxluce')});"
+            "var n=0,schedaFatta=!S,scorso=false;"
+            "function trova(){return [].slice.call(document.querySelectorAll('button,[data-testid=stWidgetLabel],label,input')).filter(function(x){"
+            "  var tx=(x.innerText||x.getAttribute('aria-label')||'');return x.offsetParent&&tx.indexOf(B)>=0})[0];}"
+            "function giro(){n++;"
+            " if(M){var mb=document.querySelector('[data-testid=stExpandSidebarButton]');if(mb){mb.click();M=false;}}"
+            " if(!schedaFatta){var t=[].slice.call(document.querySelectorAll('[role=tab]')).filter(function(x){return x.offsetParent&&x.innerText.indexOf(S)>=0})[0];"
+            "  if(t){if(t.getAttribute('aria-selected')!='true')t.click();schedaFatta=true;}}"
+            " if(schedaFatta&&B){var c=trova();if(c){var box=c.closest('[data-testid=stElementContainer]')||c;"
+            "  if(!box.hasAttribute('data-uxluce'))box.setAttribute('data-uxluce','1');"
+            "  if(!scorso){box.scrollIntoView({behavior:'auto',block:'center'});scorso=true;}}}"
+            " if(n>75)clearInterval(window._uxLuceT);}"
+            "window._uxLuceT=setInterval(giro,400);setTimeout(giro,250);})();</script>")
+
+
+def _ux_js_ascolta(testo):
+    return ("<button type='button' class='ux-ascolta' onclick='(function(){try{var u=new SpeechSynthesisUtterance(" + _ux_h.escape(_ux_json.dumps(testo), quote=True) + ");"
+            "u.lang=\"it-IT\";u.rate=0.95;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}})()'>🔊 " + _ux_h.escape(t("Ascolta")) + "</button>"
+            "<style>.ux-ascolta{width:100%;min-height:48px;border-radius:14px;border:2px solid #ffd54f;background:#1d2a10;color:#fff;font-weight:800;font-size:16px;cursor:pointer}</style>")
+
+
+_UX_CSS_GUIDA = """<style>
+.st-key-ux_guida{background:linear-gradient(135deg,#3a2a00,#5a4300);border:3px solid #ffd54f;border-radius:18px;padding:12px;margin:0 0 10px;box-shadow:0 0 14px rgba(255,213,79,.55)}
+.ux-g-tit{color:#ffe082;font-weight:800;font-size:15px}.ux-g-passo{color:#fff;font-weight:900;font-size:20px;margin:2px 0 6px}
+.ux-g-testo{color:#fff;font-size:18px;line-height:1.45;margin:0 0 8px}
+.st-key-ux_guida button{min-height:50px !important;border-radius:14px !important;font-weight:800 !important}
+.st-key-ux_compiti button{min-height:58px !important;border-radius:16px !important;text-align:left !important;justify-content:flex-start !important}
+.st-key-ux_compiti button p{font-size:17px !important;font-weight:800 !important}
+.st-key-ux_compiti{background:rgba(15,24,48,.85);border:2px solid #4fc3f7;border-radius:18px;padding:12px;margin:8px 0}
+.st-key-ux_chiedi{background:rgba(15,24,48,.85);border:2px solid #81c784;border-radius:18px;padding:12px;margin:8px 0}
+.ux-t2{color:#fff;font-weight:900;font-size:20px;margin:0 0 6px}.ux-s2{color:#cfe8ff;font-size:15px;margin:0 0 8px}
+</style>"""
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# E: la striscia «Passo 1 di 3» nella sezione
+# ---------------------------------------------------------------------------------------------------------------------
+def ux_striscia_guida(corrente):
+    g = st.session_state.get("ux_guida")
+    if not g or g.get("c") not in _UX_C:
+        return
+    c = _UX_C[g["c"]]
+    if c[3] != corrente:                                              # sei andato altrove da solo: la guida si chiude
+        _ux_esci()
+        return
+    passi = c[4]
+    i = max(0, min(len(passi) - 1, g.get("p", 0)))
+    scheda, bottone, testo = passi[i]
+    st.markdown(_UX_CSS_GUIDA, unsafe_allow_html=True)
+    with st.container(key="ux_guida"):
+        st.markdown(f"<div class='ux-g-tit'>🧭 {_ux_h.escape(t('Guida'))}: {c[1]} {_ux_h.escape(t(c[2]))}</div>"
+                    f"<div class='ux-g-passo'>{_ux_h.escape(t('Passo'))} {i + 1} {_ux_h.escape(t('di'))} {len(passi)}</div>"
+                    f"<div class='ux-g-testo'>{_ux_h.escape(t(testo))}</div>", unsafe_allow_html=True)
+        st.html(_ux_js_ascolta(t(testo)), unsafe_allow_javascript=True)
+        if i + 1 < len(passi):
+            st.button("Avanti ▶ " + t("passo") + f" {i + 2}", key="ux_g_avanti", width="stretch", type="primary", on_click=_ux_passo, args=(1,))
+        else:
+            st.button("✅ " + t("Ho finito"), key="ux_g_fine", width="stretch", type="primary", on_click=_ux_esci)
+        if i > 0:
+            st.button("◀ " + t("Indietro"), key="ux_g_indietro", width="stretch", on_click=_ux_passo, args=(-1,))
+        st.button("✖ " + t("Esci dalla guida"), key="ux_g_esci", width="stretch", on_click=_ux_esci)
+    st.html(_ux_js_guida(scheda, bottone), unsafe_allow_javascript=True)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# sulla Home: «Che cosa vuoi fare?» (E) e «Dimmi che cosa devi fare» (F)
+# ---------------------------------------------------------------------------------------------------------------------
+def _ux_chiedi_capisci():
+    frase = st.session_state.get("ux_frase", "")
+    st.session_state["ux_capito"] = {"frase": frase, "c": ux_capisci(frase)}
+
+
+def ux_pannello_home():
+    st.markdown(_UX_CSS_GUIDA, unsafe_allow_html=True)
+    ss = st.session_state
+    if ss.pop("ux_apri_menu", False):
+        st.html(_ux_js_guida("", "", apri_menu=True), unsafe_allow_javascript=True)
+        st.info("🔑 " + t(_UX_C["menu"][4][0][2]))
+    if "F" in _UXG:
+        with st.container(key="ux_chiedi"):
+            st.markdown(f"<div class='ux-t2'>💬 {_ux_h.escape(t('Dimmi che cosa devi fare'))}</div>"
+                        f"<div class='ux-s2'>{_ux_h.escape(t('Scrivilo con parole tue, oppure tocca il microfono 🎤 della tastiera del telefono e dillo a voce. Per esempio: «devo pagare la bolletta della luce».'))}</div>",
+                        unsafe_allow_html=True)
+            st.text_input(t("Che cosa devi fare?"), key="ux_frase", placeholder=t("es. devo comprare il latte"), label_visibility="collapsed",
+                          on_change=_ux_chiedi_capisci)
+            st.button("🔎 " + t("Capisci e aiutami"), key="ux_capisci_btn", width="stretch", on_click=_ux_chiedi_capisci)
+            cap = ss.get("ux_capito")
+            if cap and cap.get("frase"):
+                if cap.get("c") in _UX_C:
+                    c = _UX_C[cap["c"]]
+                    st.success(t("Ho capito che vuoi:") + f" **{c[1]} {t(c[2])}**. " + t("Ti porto nel posto giusto e ti spiego cosa fare. Va bene?"))
+                    st.button("✅ " + t("Sì, portami lì"), key="ux_cap_si", width="stretch", type="primary", on_click=_ux_inizia, args=(c[0],))
+                    st.button("✖ " + t("No, scelgo io dall'elenco"), key="ux_cap_no", width="stretch",
+                              on_click=lambda: (ss.pop("ux_capito", None), ss.__setitem__("ux_elenco", True)))
+                else:
+                    st.warning(t("Non ho capito bene. Prova con altre parole, oppure scegli dall'elenco qui sotto."))
+                    ss["ux_elenco"] = True
+    if "E" in _UXG:
+        guidata = _ux_guidata()
+        aperto = guidata or ss.get("ux_elenco", False)
+        with st.container(key="ux_compiti"):
+            st.markdown(f"<div class='ux-t2'>🧭 {_ux_h.escape(t('Che cosa vuoi fare?'))}</div>", unsafe_allow_html=True)
+            if aperto:
+                st.markdown(f"<div class='ux-s2'>{_ux_h.escape(t('Tocca una frase: ti porto nel posto giusto e ti spiego passo per passo.'))}</div>", unsafe_allow_html=True)
+                for c in _UX_COMPITI:
+                    st.button(f"{c[1]}  {t(c[2])}", key=f"ux_comp_{c[0]}", width="stretch", on_click=_ux_inizia, args=(c[0],))
+                if not guidata:
+                    st.button("▲ " + t("Chiudi l'elenco"), key="ux_elenco_chiudi", width="stretch", on_click=lambda: ss.pop("ux_elenco", None))
+            else:
+                st.button("📋 " + t("Mostrami le cose che posso fare"), key="ux_elenco_apri", width="stretch", on_click=lambda: ss.__setitem__("ux_elenco", True))
+            if guidata:
+                st.button("⚪ " + t("Spegni la modalità guidata (l'elenco non resta sempre aperto)"), key="ux_guidata_no", width="stretch",
+                          on_click=_ux_imposta_guidata, args=(False,))
+            else:
+                st.button("🧭 " + t("Accendi la modalità guidata (questo elenco sempre aperto)"), key="ux_guidata_si", width="stretch",
+                          on_click=_ux_imposta_guidata, args=(True,))
+
+
+if ("E" in _UXG or "F" in _UXG) and "vm_schermata_home" in globals() and "_uxg_home_prima" not in globals():
+    _uxg_home_prima = vm_schermata_home
+
+    def vm_schermata_home():                                         # noqa: F811
+        st.session_state.pop("ux_guida", None)                       # tornato alla Home: nessuna guida in corso
+        r = _uxg_home_prima()
+        try:
+            ux_pannello_home()
+        except Exception:
+            pass
+        return r
