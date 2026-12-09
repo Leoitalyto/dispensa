@@ -5,15 +5,17 @@
 #      i 12 pulsanti delle sezioni restano tutti, raccolti in «Vai a un'altra sezione»; niente spazio vuoto in cima.
 #   B  Parole e cornice: «☰ Menu» con le parole al posto delle due frecce; via le voci inglesi di Streamlit;
 #      poche parole tecniche sostituite (lista _UX_PAROLE, approvata da Leonardo).
-#   C  Pulsanti e testi leggibili: pulsanti alti almeno 48 px, testi piccoli ingranditi, barra in basso senza voci
+#   C  Pulsanti e testi leggibili: pulsanti alti almeno 48 px, testi piccoli ingranditi, barra delle schede senza voci
 #      nascoste, omino un po' più piccolo.
+#   D  Scorciatoie in Salute: in cima, quattro pulsanti grandi che portano subito al punto giusto della pagina (non si sposta niente).
+#   G  Conferme ed errori: «✅ Salvato» dopo ogni salvataggio; se un salvataggio non riesce, un messaggio semplice che dice cosa fare.
 #
-# INTERRUTTORE: nei Secrets dell'app la riga   ux_gruppi = "A,B,C"   (scrivi solo i gruppi che vuoi; "nessuno" = tutti spenti).
-# Senza la riga sono accesi tutti e tre. Dopo aver cambiato i Secrets: Manage app → ⋮ → Reboot app.
+# INTERRUTTORE: nei Secrets dell'app la riga   ux_gruppi = "A,B,C,D,G"   (scrivi solo i gruppi che vuoi; "nessuno" = tutti spenti).
+# Senza la riga sono accesi tutti. Dopo aver cambiato i Secrets: Manage app → ⋮ → Reboot app.
 # Nessuna funzione viene tolta o cambiata: cambia solo come si vede e come si trova.
 # ---------------------------------------------------------------------------------------------------------------------
 
-_UX_TUTTI = ("A", "B", "C")
+_UX_TUTTI = ("A", "B", "C", "D", "G")
 
 
 def ux_gruppi():
@@ -93,6 +95,11 @@ def ux_barra_sezione(corrente):
         with st.container(key="ux_altre"):
             st.button(("✖ " + t("Chiudi l'elenco delle sezioni")) if aperte else ("🔀 " + t("Vai a un'altra sezione")),
                       key="ux_altre_btn", width="stretch", on_click=_ux_alterna_altre)
+    if "D" in _UX and corrente in _UX_SCORCIATOIE:
+        try:
+            ux_scorciatoie(corrente)
+        except Exception:
+            pass
 
 
 if "A" in _UX and "nav_pagine" in globals() and "_ux_nav_prima" not in globals():
@@ -149,6 +156,13 @@ def _ux_parola(x):
     return x
 
 
+def ux_t(testo):
+    """Nei testi lunghi: il vecchio nome «📤 Esporta» diventa quello nuovo (solo con il gruppo B acceso)."""
+    if "B" not in _UX:
+        return testo
+    return str(testo).replace("«📤 Esporta»", "«📤 Scarica o manda i dati»").replace("**«📤 Esporta»**", "**«📤 Scarica o manda i dati»**")
+
+
 def ux_p(x):
     """Parola nuova del gruppo B (se acceso), altrimenti quella di sempre. Usata nei punti dove compaiono quelle scritte."""
     return _ux_parola(x) if "B" in _UX else x
@@ -186,5 +200,103 @@ html body div[role="tablist"] [role="tab"] p{font-size:.8rem !important;white-sp
 if "C" in _UX:
     try:
         st.markdown(_UX_CSS_C, unsafe_allow_html=True)
+    except Exception:
+        pass
+
+
+# =====================================================================================================================
+# D — SCORCIATOIE (per ora in Salute): pulsanti grandi che portano al punto giusto della pagina, senza spostare niente
+# =====================================================================================================================
+_UX_SCORCIATOIE = {
+    "salute": [
+        ("💊", "Medicinali, terapie, visite e vaccini", "[class*='st-key-tabm_']"),
+        ("📋", "Scheda sanitaria, dottore e tessera", ".st-key-azioni_gruppo"),
+        ("🆘", "Emergenza, medici, controlli, esenzioni", ".st-key-sp_azioni"),
+        ("🔎", "Trova una farmacia aperta", ".st-key-fa_trova"),
+    ],
+}
+
+
+def ux_scorciatoie(corrente):
+    import html as _h
+    voci = "".join(
+        f"<button type='button' class='ux-sc' data-dove=\"{_h.escape(sel)}\"><span class='ux-sc-i'>{ic}</span>{_h.escape(t(txt))}</button>"
+        for ic, txt, sel in _UX_SCORCIATOIE[corrente])
+    st.html(
+        "<style>.ux-scorc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 6px}"
+        ".ux-scorc-t{grid-column:1/-1;color:#cfe8ff;font-weight:800;font-size:15px;margin:0 0 2px}"
+        ".ux-sc{min-height:64px;border-radius:14px;border:2px solid #4fc3f7;background:#0f1830;color:#fff;font-weight:800;font-size:15px;"
+        "line-height:1.2;padding:8px 8px;display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer}"
+        ".ux-sc:active{transform:scale(.97)}.ux-sc-i{font-size:24px;flex:0 0 auto}</style>"
+        f"<div class='ux-scorc'><div class='ux-scorc-t'>{_h.escape(t('Vai subito a:'))}</div>{voci}</div>"
+        "<script>(function(){document.querySelectorAll('.ux-sc').forEach(function(b){if(b._ux)return;b._ux=1;"
+        "b.addEventListener('click',function(){var e=document.querySelector(b.getAttribute('data-dove'));"
+        "if(e){e.scrollIntoView({behavior:'auto',block:'start'});var m=document.querySelector('[data-testid=stMain]');"
+        "try{if(m)m.scrollBy(0,-70)}catch(x){}}});});})();</script>",
+        unsafe_allow_javascript=True)
+
+
+# =====================================================================================================================
+# G — CONFERME ED ERRORI CHIARI
+# =====================================================================================================================
+import time as _ux_time
+
+
+def ux_testo_errore(e):
+    """La spiegazione semplice di un salvataggio non riuscito (senza codici tecnici), con cosa fare."""
+    nome, testo = type(e).__name__, str(e)
+    if nome == "ChiaveDocumentiErrata":
+        spiega = testo
+    elif nome == "Conflitto":
+        spiega = t("qualcun altro stava salvando nello stesso momento. Riprova.")
+    elif "Timeout" in nome or "Connection" in nome or "timed out" in testo.lower() or "Max retries" in testo:
+        spiega = t("la connessione internet è lenta o assente. Controlla il Wi-Fi o i dati del telefono e riprova.")
+    elif "permission" in testo.lower() or "not permitted" in testo.lower() or "403" in testo or "401" in testo:
+        spiega = t("l'archivio dei dati non accetta il salvataggio in questo momento. Riprova tra qualche minuto; se succede ancora, avvisa chi gestisce l'app.")
+    else:
+        spiega = t("riprova tra qualche secondo. Se succede ancora, avvisa chi gestisce l'app.")
+    return spiega + " " + t("Quello che hai scritto è ancora sulla pagina.")
+
+
+def _ux_errore_semplice(e):
+    """Lo stesso errore (stesso tipo e stessi dati), ma con il testo semplice: così gli avvisi già presenti nell'app
+    («Non sono riuscito a salvare: …») mostrano la frase comprensibile invece del codice tecnico."""
+    if type(e).__name__ in ("ChiaveDocumentiErrata", "Conflitto"):
+        return e
+    try:
+        nuovo = type(e)(ux_testo_errore(e))
+        nuovo.__dict__.update(getattr(e, "__dict__", {}))                # stessi dati (per esempio la risposta del server)
+        return nuovo
+    except Exception:
+        return e
+
+
+if "G" in _UX and "salva_file" in globals() and "_ux_salva_prima" not in globals():
+    _ux_salva_prima = salva_file
+
+    def salva_file(nome, fn, messaggio):                             # noqa: F811
+        try:
+            r = _ux_salva_prima(nome, fn, messaggio)
+        except Exception as e:
+            if type(e).__name__ in ("RerunException", "StopException"):
+                raise
+            semplice = _ux_errore_semplice(e)                        # stesso errore, testo semplice: chi lo mostrava ora mostra la frase chiara
+            if semplice is e:
+                raise
+            raise semplice from e
+        try:
+            st.session_state["ux_salvato"] = _ux_time.time()
+            st.toast("✅ " + t("Salvato"))                          # se la pagina non si ridisegna, si vede subito…
+        except Exception:
+            pass
+        return r
+
+if "G" in _UX:                                                         # …se invece si ridisegna subito dopo, si vede qui, all'inizio del giro dopo
+    try:
+        _ux_s = st.session_state.get("ux_salvato")
+        if _ux_s and _ux_time.time() - _ux_s < 6:
+            st.toast("✅ " + t("Salvato"))
+        if _ux_s:
+            st.session_state.pop("ux_salvato", None)
     except Exception:
         pass

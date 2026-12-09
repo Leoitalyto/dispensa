@@ -1562,7 +1562,7 @@ def _fa_esporta(f, pid, nomi):
             if st.button(f"📋 Tutti i dati e documenti di {nomi[pid]} (vedi, scegli, scarica o invia)", key="fa_apri_tutto_" + pid, width="stretch"):
                 st.session_state["sp_modulo"] = {"vista": "tutto", "pid": pid}
                 st.rerun()
-        st.caption("Per scaricare o inviare i dati (PDF o ZIP) usa **«📤 Esporta»** in alto in questa pagina. Una singola foto o un singolo documento si invia dalla sua scheda, con il tasto «Invia».")
+        st.caption((globals().get("ux_t") or (lambda _x: _x))("Per scaricare o inviare i dati (PDF o ZIP) usa **«📤 Esporta»** in alto in questa pagina. Una singola foto o un singolo documento si invia dalla sua scheda, con il tasto «Invia»."))
         with st.expander("🛠️ Per tecnici: i dati grezzi"):
             st.download_button("⬇ Scarica i dati (JSON, per tecnici)", _json.dumps(dati, ensure_ascii=False, indent=2).encode("utf-8"),
                                file_name=f"salute_{nomi[pid].replace(' ', '_')}.json", mime="application/json")
