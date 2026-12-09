@@ -612,7 +612,7 @@ def cs_riquadro(sezione):
     n = sum(1 for r in recs if _cs_della_sezione(r, sezione))
     with st.expander(f"🗑️ Cestino di questa sezione ({n})"):
         cs_pagina(sezione, "cs_" + sezione.lower())
-    with st.expander("🕘 Storico delle modifiche di questa sezione"):
+    with st.expander((globals().get("ux_p") or (lambda _x: _x))("🕘 Storico delle modifiche di questa sezione")):
         rm_pagina(sezione, "rm_" + sezione.lower())
 
 
@@ -654,7 +654,7 @@ def cs_blocco_utilita():
             recs, _g = cs_leggi()
             with st.expander(f"🗑️ Cestino ({len(recs)})"):
                 cs_pagina(None, "cs_ut")
-            with st.expander("🕘 Storico delle modifiche"):
+            with st.expander((globals().get("ux_p") or (lambda _x: _x))("🕘 Storico delle modifiche")):
                 rm_pagina(None, "rm_ut")
             if bool((st.session_state.get("sess") or {}).get("admin")):
                 _rf, _g = cs_leggi(FD_FILE)

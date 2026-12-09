@@ -857,7 +857,7 @@ def inv_hub_miei(chiave="miei", preselezione=None, aperto=False):
     f = d.get("farmacia") or {}
     profili = _fa_profili(f)
     chiave_exp = f"inv_exp_{chiave}"
-    with st.expander("📤 Esporta: scarica o invia i dati (PDF, ZIP, email, WhatsApp…)", expanded=aperto or bool(st.session_state.get(chiave_exp))):
+    with st.expander((globals().get("ux_p") or (lambda _x: _x))("📤 Esporta: scarica o invia i dati (PDF, ZIP, email, WhatsApp…)"), expanded=aperto or bool(st.session_state.get(chiave_exp))):
         nomi = {p["id"]: p["nome"] for p in profili}
         opzioni = ["Tutti i profili"] + [p["id"] for p in profili] if len(profili) > 1 else [profili[0]["id"]]
         st.markdown("**1️⃣ Di chi?**")
@@ -875,6 +875,6 @@ def inv_hub_famiglia(persone, scelta_nome, chiave="fam"):
     """Lo stesso pannello nel Controllo famiglia: tutta la famiglia o una persona."""
     d_capo = _inv_dati_conto()
     chiave_exp = f"inv_exp_{chiave}"
-    with st.expander("📤 Esporta: scarica o invia i dati (PDF, ZIP, email, WhatsApp…)", expanded=bool(st.session_state.get(chiave_exp))):
+    with st.expander((globals().get("ux_p") or (lambda _x: _x))("📤 Esporta: scarica o invia i dati (PDF, ZIP, email, WhatsApp…)"), expanded=bool(st.session_state.get(chiave_exp))):
         inv_hub(chiave + "_" + re.sub(r"\W+", "", scelta_nome), persone, d_capo, "Salute famiglia" if len(persone) > 1 else "Salute – " + persone[0]["nome"],
                 chiave_exp=chiave_exp)
