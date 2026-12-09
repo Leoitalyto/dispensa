@@ -24,7 +24,7 @@ _V0912_SCHEDE = {
         """In **ogni pagina**, in alto, c'è il riquadro **📍 Sei in:** con il nome della sezione in cui ti trovi. Sotto ci sono due pulsanti grandi:
 - **🏠 Torna alla Home**: ti riporta alla schermata iniziale con i 12 pulsanti;
 - **🔀 Vai a un'altra sezione**: apre l'elenco di tutte le sezioni, per passare da una all'altra senza tornare all'inizio. Toccalo di nuovo per richiuderlo.
-In alto a sinistra c'è il pulsante **Menu · esci, password, lingua**: lì esci dall'app, cambi la password e la lingua.""",
+In alto a sinistra c'è il pulsante **» Menu**: lì esci dall'app, cambi la password e la lingua.""",
         "tornare indietro home schermata iniziale sei in torna alla home vai a un'altra sezione cambiare sezione elenco menu esci password lingua"),
     "x_guida": ("🧭 «Che cosa vuoi fare?»: la guida passo passo",
         """Sulla **schermata iniziale** tocca **🧭 Che cosa vuoi fare?** → **📋 Mostrami le cose che posso fare**: c'è un elenco di cose comuni (aggiungere un prodotto, un medicinale, una visita, una bolletta, la ricevuta di una bolletta, la busta paga, un compleanno…).

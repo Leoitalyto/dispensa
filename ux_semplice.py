@@ -107,8 +107,6 @@ def ux_barra_sezione(corrente):
             ux_scorciatoie(corrente)
         except Exception:
             pass
-    if "K" in _UX:                                                   # K: «Dona con PayPal» in fondo alla sezione
-        st.markdown(_UX_CSS_K_SEZIONE, unsafe_allow_html=True)
     if "J" in _UX:                                                   # J: «Pagine in ordine»
         try:
             ux_pagina_ordine(corrente)
@@ -220,25 +218,25 @@ def ux_p(x):
 
 if "B" in _UX:
     try:
-        st.markdown(_UX_CSS_B.replace("__MENU__", t("Menu · esci, password, lingua")), unsafe_allow_html=True)
+        st.markdown(_UX_CSS_B.replace("__MENU__", t("Menu")), unsafe_allow_html=True)   # solo «» Menu»: accanto c'è posto per «Dona con PayPal»
     except Exception:
         pass
 
-# K — «DONA CON PAYPAL» AL SUO POSTO. Il badge stava fisso in alto a sinistra, sopra la scritta «Menu · esci, password, lingua».
-# Ora è dentro la pagina, centrato e un po' più grande, con le stesse onde di luce: sulla Home subito sotto i 12 pulsanti,
-# nelle sezioni in fondo alla pagina. Solo stile: la donazione funziona come prima. Si spegne con K in ux_gruppi.
+# K — «DONA CON PAYPAL» AL SUO POSTO. Il badge sta fisso in alto, come sempre, ma subito A DESTRA del pulsante «» Menu»
+# (che ora dice solo «Menu»): così non si sovrappongono più. Lo spazio si misura dal pulsante vero, in ogni lingua.
+# Solo stile: la donazione funziona come prima. Si spegne con K in ux_gruppi (e il badge torna dove stava nell'originale).
 _UX_CSS_K = """<style>
-html body .st-key-dn_badge{position:relative !important;top:auto !important;left:auto !important;right:auto !important;
- margin:18px auto 22px !important;transform:scale(1.35);transform-origin:center;z-index:1 !important}
-html body .st-key-dn_badge::before,html body .st-key-dn_badge::after{left:0 !important}
-html body [data-testid='stLayoutWrapper']:has(> .st-key-dn_badge){display:flex !important;justify-content:center !important}
-</style>"""
-_UX_CSS_K_SEZIONE = ("<style>[data-testid='stMainBlockContainer'] > [data-testid='stVerticalBlock'] > .st-key-dn_badge,"
-                     "[data-testid='stMainBlockContainer'] > [data-testid='stVerticalBlock'] > [data-testid='stLayoutWrapper']:has(> .st-key-dn_badge)"
-                     "{order:95}</style>")                          # nelle sezioni: in fondo, dopo le «altre cose»
+html body .st-key-dn_badge{left:var(--ux-dn-left,140px) !important}
+@media (min-width:992px){html body .st-key-dn_badge{left:var(--ux-dn-left,140px) !important}}
+</style>
+<script>(function(){if(window.__uxDn)return;window.__uxDn=1;
+function giro(){try{var m=document.querySelector('[data-testid=stExpandSidebarButton]');if(!m||!m.offsetParent)return;
+ var r=m.getBoundingClientRect();if(r.width)document.documentElement.style.setProperty('--ux-dn-left',Math.round(r.right+10)+'px');}catch(e){}}
+setInterval(giro,700);giro();})();</script>"""
+_UX_CSS_K_SEZIONE = ""
 if "K" in _UX:
     try:
-        st.markdown(_UX_CSS_K, unsafe_allow_html=True)
+        st.html(_UX_CSS_K, unsafe_allow_javascript=True)
     except Exception:
         pass
 
