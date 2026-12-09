@@ -85,6 +85,7 @@ def _ux_a_casa():
 def ux_barra_sezione(corrente):
     if st.session_state.get("ux_ultima") != corrente:              # arrivato in un'altra sezione: l'elenco delle sezioni si richiude
         st.session_state["ux_ultima"] = corrente
+        st.session_state.pop("uxj_aperte", None)                     # e le «altre cose» si richiudono
         st.session_state["ux_altre"] = False
     aperte = bool(st.session_state.get("ux_altre", False))
     st.markdown(_UX_CSS_A + ("" if aperte else _UX_CSS_NAV_CHIUSO), unsafe_allow_html=True)
@@ -106,34 +107,47 @@ def ux_barra_sezione(corrente):
             ux_scorciatoie(corrente)
         except Exception:
             pass
-    if "J" in _UX and corrente == "dispensa":                        # J: «Dispensa in ordine»
+    if "J" in _UX:                                                   # J: «Pagine in ordine»
         try:
-            ux_dispensa_ordine()
+            ux_pagina_ordine(corrente)
         except Exception:
             pass
 
 
-# J — DISPENSA IN ORDINE. Solo stile: nessun pezzo della pagina viene tolto o riscritto, cambia solo dove si vede.
-# Il pensiero del giorno, il grande tasto «Informazioni», «Cerca nei miei manuali» e «Condividi la mia dispensa» scendono
-# in fondo alla pagina, sotto «⚙️ Altre cose della Dispensa»: così, aprendo la Dispensa, i prodotti si vedono molto prima.
-_UXJ_ALTRE = (".st-key-uxj_box_pensiero", "[data-testid='stLayoutWrapper']:has(.pg-card)", "[data-testid='stElementContainer']:has(.pg-card)",
+# J — PAGINE IN ORDINE. Solo stile: nessun pezzo della pagina viene tolto o riscritto, cambia solo dove si vede.
+# In ogni sezione il grande tasto «Informazioni» e «Cerca nei miei manuali» scendono in fondo, sotto «⚙️ Altre cose…»;
+# nella Dispensa anche il pensiero del giorno e «Condividi la mia dispensa». Così, aprendo una sezione, il contenuto si vede prima.
+# (In Salute ci pensa già il gruppo H.) In più si tolgono gli spazi vuoti lasciati dai pezzi invisibili.
+_UXJ_ALTRE = ("[data-testid='stElementContainer']:has(.pg-card)",
               "[data-testid='stLayoutWrapper']:has(.st-key-pensiero_altro_btn)", "[data-testid='stLayoutWrapper']:has(.st-key-pe_nuove)",
-              "[data-testid='stLayoutWrapper']:has(.st-key-ginfo_dispensa)", "[data-testid='stElementContainer'].st-key-mr_btn_dispensa",
+              "[data-testid='stLayoutWrapper']:has([class*='st-key-ginfo_'])", "[data-testid='stElementContainer'][class*='st-key-mr_btn_']",
               "[data-testid='stLayoutWrapper']:has(.st-key-fdc_u1)")
+# ogni pezzo invisibile (stili, suoni, programmini) lasciava 16 px di spazio: si segnano e lo spazio si toglie
+_UXJ_JS_SPAZI = """<script>(function(){if(window.__uxSpazi)return;window.__uxSpazi=1;
+function giro(){try{var m=document.querySelector("[data-testid='stMainBlockContainer'] > [data-testid='stVerticalBlock']");if(!m)return;
+ [].forEach.call(m.children,function(c){var vuoto=getComputedStyle(c).display!='none'&&c.offsetHeight<=1;
+  if(vuoto&&!c.hasAttribute('data-uxvuoto'))c.setAttribute('data-uxvuoto','1');else if(!vuoto&&c.hasAttribute('data-uxvuoto'))c.removeAttribute('data-uxvuoto');});
+}catch(e){}}
+setInterval(giro,600);giro();})();</script>"""
 
 
-def ux_dispensa_ordine():
+def ux_pagina_ordine(corrente):
     ss = st.session_state
-    aperte = bool(ss.get("uxj_aperte", False))
-    st.button(("▲ " + t("Chiudi le altre cose della Dispensa")) if aperte else
-              ("⚙️ " + t("Altre cose della Dispensa: pensiero del giorno, informazioni, manuali, condivisione")),
-              key="uxj_altre", width="stretch",
-              on_click=lambda: ss.__setitem__("uxj_aperte", not ss.get("uxj_aperte", False)))
-    # i blocchi della pagina sono in colonna: con «order» il pulsante e le «altre cose» vanno in fondo, il resto resta com'è
     sel_main = "[data-testid='stMainBlockContainer'] > [data-testid='stVerticalBlock'] > "
-    css = sel_main + "[data-testid='stElementContainer']:has(.st-key-uxj_altre), " + sel_main + ".st-key-uxj_altre{order:90}"
-    css += ",".join(sel_main + x for x in _UXJ_ALTRE) + "{order:91" + ("" if aperte else ";display:none !important") + "}"
+    css = sel_main + "[data-uxvuoto]{margin-bottom:-1rem}"
+    if corrente != "salute":
+        aperte = bool(ss.get("uxj_aperte", False))
+        if corrente == "dispensa":
+            testo = "Altre cose della Dispensa: pensiero del giorno, informazioni, manuali, condivisione"
+        else:
+            testo = "Altre cose di questa sezione: informazioni e manuali"
+        st.button(("▲ " + t("Chiudi le altre cose")) if aperte else ("⚙️ " + t(testo)), key="uxj_altre", width="stretch",
+                  on_click=lambda: ss.__setitem__("uxj_aperte", not ss.get("uxj_aperte", False)))
+        # i blocchi della pagina sono in colonna: con «order» il pulsante e le «altre cose» vanno in fondo, il resto resta com'è
+        css += sel_main + ".st-key-uxj_altre{order:90}"
+        css += ",".join(sel_main + x for x in _UXJ_ALTRE) + "{order:91" + ("" if aperte else ";display:none !important") + "}"
     st.markdown("<style>" + css + "</style>", unsafe_allow_html=True)
+    st.html(_UXJ_JS_SPAZI, unsafe_allow_javascript=True)
 
 
 if "A" in _UX and "nav_pagine" in globals() and "_ux_nav_prima" not in globals():
