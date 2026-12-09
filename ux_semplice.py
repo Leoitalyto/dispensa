@@ -8,6 +8,7 @@
 #   C  Pulsanti e testi leggibili: pulsanti alti almeno 48 px, testi piccoli ingranditi, barra delle schede senza voci
 #      nascoste, omino un po' più piccolo.
 #   D  Scorciatoie in Salute: in cima, quattro pulsanti grandi che portano subito al punto giusto della pagina (non si sposta niente).
+#   E, F  Modalità guidata e «Dimmi che cosa devi fare»: nel file ux_guida.py.
 #   G  Conferme ed errori: «✅ Salvato» dopo ogni salvataggio; se un salvataggio non riesce, un messaggio semplice che dice cosa fare.
 #
 # INTERRUTTORE: nei Secrets dell'app la riga   ux_gruppi = "A,B,C,D,G"   (scrivi solo i gruppi che vuoi; "nessuno" = tutti spenti).
@@ -15,7 +16,7 @@
 # Nessuna funzione viene tolta o cambiata: cambia solo come si vede e come si trova.
 # ---------------------------------------------------------------------------------------------------------------------
 
-_UX_TUTTI = ("A", "B", "C", "D", "G")
+_UX_TUTTI = ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J")
 
 
 def ux_gruppi():
@@ -84,6 +85,7 @@ def _ux_a_casa():
 def ux_barra_sezione(corrente):
     if st.session_state.get("ux_ultima") != corrente:              # arrivato in un'altra sezione: l'elenco delle sezioni si richiude
         st.session_state["ux_ultima"] = corrente
+        st.session_state.pop("uxj_aperte", None)                     # e le «altre cose» si richiudono
         st.session_state["ux_altre"] = False
     aperte = bool(st.session_state.get("ux_altre", False))
     st.markdown(_UX_CSS_A + ("" if aperte else _UX_CSS_NAV_CHIUSO), unsafe_allow_html=True)
@@ -95,11 +97,57 @@ def ux_barra_sezione(corrente):
         with st.container(key="ux_altre"):
             st.button(("✖ " + t("Chiudi l'elenco delle sezioni")) if aperte else ("🔀 " + t("Vai a un'altra sezione")),
                       key="ux_altre_btn", width="stretch", on_click=_ux_alterna_altre)
+    if "ux_striscia_guida" in globals():                              # E: la striscia «Passo 1 di 3», subito sotto «Sei in»
+        try:
+            ux_striscia_guida(corrente)
+        except Exception:
+            pass
     if "D" in _UX and corrente in _UX_SCORCIATOIE:
         try:
             ux_scorciatoie(corrente)
         except Exception:
             pass
+    if "J" in _UX:                                                   # J: «Pagine in ordine»
+        try:
+            ux_pagina_ordine(corrente)
+        except Exception:
+            pass
+
+
+# J — PAGINE IN ORDINE. Solo stile: nessun pezzo della pagina viene tolto o riscritto, cambia solo dove si vede.
+# In ogni sezione il grande tasto «Informazioni» e «Cerca nei miei manuali» scendono in fondo, sotto «⚙️ Altre cose…»;
+# nella Dispensa anche il pensiero del giorno e «Condividi la mia dispensa». Così, aprendo una sezione, il contenuto si vede prima.
+# (In Salute ci pensa già il gruppo H.) In più si tolgono gli spazi vuoti lasciati dai pezzi invisibili.
+_UXJ_ALTRE = ("[data-testid='stElementContainer']:has(.pg-card)",
+              "[data-testid='stLayoutWrapper']:has(.st-key-pensiero_altro_btn)", "[data-testid='stLayoutWrapper']:has(.st-key-pe_nuove)",
+              "[data-testid='stLayoutWrapper']:has([class*='st-key-ginfo_'])", "[data-testid='stElementContainer'][class*='st-key-mr_btn_']",
+              "[data-testid='stLayoutWrapper']:has(.st-key-fdc_u1)")
+# ogni pezzo invisibile (stili, suoni, programmini) lasciava 16 px di spazio: si segnano e lo spazio si toglie
+_UXJ_JS_SPAZI = """<script>(function(){if(window.__uxSpazi)return;window.__uxSpazi=1;
+function giro(){try{var m=document.querySelector("[data-testid='stMainBlockContainer'] > [data-testid='stVerticalBlock']");if(!m)return;
+ [].forEach.call(m.children,function(c){var vuoto=getComputedStyle(c).display!='none'&&c.offsetHeight<=1;
+  if(vuoto&&!c.hasAttribute('data-uxvuoto'))c.setAttribute('data-uxvuoto','1');else if(!vuoto&&c.hasAttribute('data-uxvuoto'))c.removeAttribute('data-uxvuoto');});
+}catch(e){}}
+setInterval(giro,600);giro();})();</script>"""
+
+
+def ux_pagina_ordine(corrente):
+    ss = st.session_state
+    sel_main = "[data-testid='stMainBlockContainer'] > [data-testid='stVerticalBlock'] > "
+    css = sel_main + "[data-uxvuoto]{margin-bottom:-1rem}"
+    if corrente != "salute":
+        aperte = bool(ss.get("uxj_aperte", False))
+        if corrente == "dispensa":
+            testo = "Altre cose della Dispensa: pensiero del giorno, informazioni, manuali, condivisione"
+        else:
+            testo = "Altre cose di questa sezione: informazioni e manuali"
+        st.button(("▲ " + t("Chiudi le altre cose")) if aperte else ("⚙️ " + t(testo)), key="uxj_altre", width="stretch",
+                  on_click=lambda: ss.__setitem__("uxj_aperte", not ss.get("uxj_aperte", False)))
+        # i blocchi della pagina sono in colonna: con «order» il pulsante e le «altre cose» vanno in fondo, il resto resta com'è
+        css += sel_main + ".st-key-uxj_altre{order:90}"
+        css += ",".join(sel_main + x for x in _UXJ_ALTRE) + "{order:91" + ("" if aperte else ";display:none !important") + "}"
+    st.markdown("<style>" + css + "</style>", unsafe_allow_html=True)
+    st.html(_UXJ_JS_SPAZI, unsafe_allow_javascript=True)
 
 
 if "A" in _UX and "nav_pagine" in globals() and "_ux_nav_prima" not in globals():

@@ -408,6 +408,43 @@ def _fa_card(m, data_oggi, conflitti=()):
             f"<span class='scad'>{e(scad)}</span>{extra}</div>")
 
 
+def _fa_ordine_nuovo():
+    """H («Salute in ordine»): prepara i posti nell'ordine nuovo e restituisce la funzione che sposta il disegno nel posto giusto.
+    In alto: profilo e conteggi, poi Medicinali · Terapie · Prescrizioni · Visite · Vaccini, poi scheda sanitaria e dottore,
+    la farmacia aperta, Controllo famiglia e Archivio. Il resto (avvisi, dati personali, profili, percorsi di cura, informazioni)
+    sta sotto «⚙️ Altre funzioni di Salute»; i percorsi di cura restano in vista, sotto le schede: è solo nascosto alla vista, viene disegnato e funziona come sempre.
+    Con il gruppo H spento (ux_gruppi) la funzione non fa niente e la pagina resta nell'ordine di sempre."""
+    try:
+        acceso = "H" in ux_gruppi()
+    except Exception:
+        acceso = False
+    if not acceso:
+        return lambda _nome: None
+    ss = st.session_state
+    aperte = bool(ss.get("fa_altre_aperte", False))
+    zone = {"msg": st.container(), "prof": st.container(), "schede": st.container(), "perc": st.container(), "riga": st.container(),
+            "farm": st.container(), "fam": st.container()}
+    bot = st.container(key="fa_altre_btn")
+    zone["altre"] = st.container(key="fa_altre_box", border=True)
+    with bot:
+        st.button(("▲ " + t("Chiudi le altre funzioni di Salute")) if aperte else
+                  ("⚙️ " + t("Altre funzioni di Salute: avvisi, profili, dati personali, informazioni")),
+                  key="fa_altre_tasto", width="stretch", **({"_chiudi": False} if getattr(st.button, "_vm_chiudi", False) else {}),
+                  on_click=lambda: ss.__setitem__("fa_altre_aperte", not ss.get("fa_altre_aperte", False)))
+    if not aperte:                                     # nascoste alla vista, ma disegnate: nessuna funzione si perde
+        st.markdown("<style>.st-key-fa_altre_box{display:none !important}</style>", unsafe_allow_html=True)
+    attuale = [None]
+
+    def vai(nome):
+        if attuale[0] is not None:
+            attuale[0].__exit__(None, None, None)
+            attuale[0] = None
+        if nome in zone:
+            zone[nome].__enter__()
+            attuale[0] = zone[nome]
+    return vai
+
+
 def schermata_farmacia():
     st.markdown(_FA_CSS, unsafe_allow_html=True)
     if st.session_state.get("sezione_home") == "utilita" and "schermata_utilita" in globals():
@@ -428,10 +465,13 @@ def schermata_farmacia():
     nav_barra("salute")                                  # ← Dispensa · I miei documenti →
     st.markdown("<div class='fa-hero'><h1>🩺 Salute</h1><p>Medicinali, terapie, visite e vaccini della tua famiglia</p></div>",
                 unsafe_allow_html=True)
+    _zona = _fa_ordine_nuovo()                         # H: «Salute in ordine» (le cose più usate in alto); spento = ordine di sempre
+    _zona("fam")
     if "fam_pulsante_capo" in globals():
         fam_pulsante_capo()
     if "archivio_pulsante" in globals():
         archivio_pulsante("salute")
+    _zona("msg")
     if "fam_avviso_membro" in globals():
         fam_avviso_membro()
     if st.session_state.get("fa_msg"):
@@ -453,10 +493,13 @@ def schermata_farmacia():
         _fa_modulo_tessera(**st.session_state["fa_modulo_tessera"])
         return
 
+    _zona("altre")
     _fa_info("farmacia")
+    _zona("farm")
     if st.button(rp_t("f_btn") if "rp_t" in globals() else "🔎 Trova una farmacia aperta", key="fa_trova", type="primary", width="stretch"):
         _fa_dialogo_farmacie()
 
+    _zona("altre")
     _fa_blocco_avvisi()
     _fa_blocco_personale()
     if "inv_hub_miei" in globals():
@@ -468,11 +511,14 @@ def schermata_farmacia():
     if st.session_state.get("fa_profilo") not in nomi:
         st.session_state["fa_profilo"] = profili[0]["id"]
     gruppi_p = {p["id"]: p.get("gruppo") for p in profili}
+    _zona("prof")
     pid = st.selectbox("👤 Profilo", list(nomi),
                        format_func=lambda i: nomi[i] + (f" · 🩸 {gruppi_p[i]}" if gruppi_p.get(i) else ""),
                        key="fa_profilo")
+    _zona("riga")
     _fa_riga_profilo(profili, pid, nomi[pid], gruppi_p.get(pid))
 
+    _zona("altre")
     with st.expander(f"👥 Gestisci profili ({len(profili)}/{MAX_PROFILI})"):
         with st.form("fa_nuovo_profilo", clear_on_submit=True):
             nuovo = st.text_input("Nome del nuovo profilo (es. Mamma, Luca)")
@@ -518,6 +564,7 @@ def schermata_farmacia():
     del_profilo = [m for m in f.get("medicinali", []) if m.get("profilo", "p0") == pid]
     stati = [(m, stato_scadenza(m.get("scadenza"), oggi_)[0]) for m in del_profilo]
     n = lambda *s: sum(1 for _, x in stati if x in s)
+    _zona("prof")
     st.markdown(
         "<div class='fa-kpi'>"
         f"<div class='fa-k'><span>Medicinali</span><b>{len(stati)}</b></div>"
@@ -526,11 +573,13 @@ def schermata_farmacia():
         f"<div class='fa-k scaduto'><span>Scaduti</span><b>{n('scaduto')}</b></div></div>",
         unsafe_allow_html=True)
 
+    _zona("perc")
     if "pc_sezione" in globals():
         try:
             pc_sezione(f, pid, nomi, oggi_)
         except Exception as _pc_err:
             st.warning(f"🗂️ Percorsi di cura non disponibili ({type(_pc_err).__name__}: {_pc_err})")
+    _zona("schede")
     tab_med, tab_ter, tab_pre, tab_vis, tab_vac = st.tabs(["💊 Medicinali", "📅 Terapie", "📝 Prescrizioni", "🩺 Visite", "💉 Vaccini"])
     with tab_med:
         _fa_blocco_allergie(f, pid, nomi, del_profilo)
@@ -587,6 +636,7 @@ def schermata_farmacia():
         _fa_tab_visite(f, pid, nomi, oggi_)
     with tab_vac:
         _fa_tab_vaccini(f, pid, nomi, oggi_)
+    _zona(None)
     _fa_esporta(f, pid, nomi)
 
     st.caption("ℹ️ Questa sezione serve solo a organizzare e ricordare i dati che inserisci tu. Non dà consigli medici e non "
