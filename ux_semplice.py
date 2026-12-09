@@ -16,7 +16,7 @@
 # Nessuna funzione viene tolta o cambiata: cambia solo come si vede e come si trova.
 # ---------------------------------------------------------------------------------------------------------------------
 
-_UX_TUTTI = ("A", "B", "C", "D", "E", "F", "G", "H", "I")
+_UX_TUTTI = ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J")
 
 
 def ux_gruppi():
@@ -106,6 +106,34 @@ def ux_barra_sezione(corrente):
             ux_scorciatoie(corrente)
         except Exception:
             pass
+    if "J" in _UX and corrente == "dispensa":                        # J: «Dispensa in ordine»
+        try:
+            ux_dispensa_ordine()
+        except Exception:
+            pass
+
+
+# J — DISPENSA IN ORDINE. Solo stile: nessun pezzo della pagina viene tolto o riscritto, cambia solo dove si vede.
+# Il pensiero del giorno, il grande tasto «Informazioni», «Cerca nei miei manuali» e «Condividi la mia dispensa» scendono
+# in fondo alla pagina, sotto «⚙️ Altre cose della Dispensa»: così, aprendo la Dispensa, i prodotti si vedono molto prima.
+_UXJ_ALTRE = (".st-key-uxj_box_pensiero", "[data-testid='stLayoutWrapper']:has(.pg-card)", "[data-testid='stElementContainer']:has(.pg-card)",
+              "[data-testid='stLayoutWrapper']:has(.st-key-pensiero_altro_btn)", "[data-testid='stLayoutWrapper']:has(.st-key-pe_nuove)",
+              "[data-testid='stLayoutWrapper']:has(.st-key-ginfo_dispensa)", "[data-testid='stElementContainer'].st-key-mr_btn_dispensa",
+              "[data-testid='stLayoutWrapper']:has(.st-key-fdc_u1)")
+
+
+def ux_dispensa_ordine():
+    ss = st.session_state
+    aperte = bool(ss.get("uxj_aperte", False))
+    st.button(("▲ " + t("Chiudi le altre cose della Dispensa")) if aperte else
+              ("⚙️ " + t("Altre cose della Dispensa: pensiero del giorno, informazioni, manuali, condivisione")),
+              key="uxj_altre", width="stretch",
+              on_click=lambda: ss.__setitem__("uxj_aperte", not ss.get("uxj_aperte", False)))
+    # i blocchi della pagina sono in colonna: con «order» il pulsante e le «altre cose» vanno in fondo, il resto resta com'è
+    sel_main = "[data-testid='stMainBlockContainer'] > [data-testid='stVerticalBlock'] > "
+    css = sel_main + "[data-testid='stElementContainer']:has(.st-key-uxj_altre), " + sel_main + ".st-key-uxj_altre{order:90}"
+    css += ",".join(sel_main + x for x in _UXJ_ALTRE) + "{order:91" + ("" if aperte else ";display:none !important") + "}"
+    st.markdown("<style>" + css + "</style>", unsafe_allow_html=True)
 
 
 if "A" in _UX and "nav_pagine" in globals() and "_ux_nav_prima" not in globals():
