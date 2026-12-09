@@ -2318,9 +2318,9 @@ def _fa_elenco_medicinali(f, pid, visibili, vista, oggi_):
         return
     st.markdown("""<style>
 [class*="st-key-fa_box_"]{position:relative}
-[class*="st-key-fa_apri_"]{position:absolute !important;top:0;left:0;right:0;bottom:0;z-index:3;margin:0 !important}
-[class*="st-key-fa_apri_"] [data-testid="stButton"],[class*="st-key-fa_apri_"] button{width:100%;height:100%;min-height:0}
-[class*="st-key-fa_apri_"] button{opacity:0;cursor:pointer}
+[class*="st-key-fa_apri_"]:not([class*="st-key-fa_apri_tutto"]){position:absolute !important;top:0;left:0;right:0;bottom:0;z-index:3;margin:0 !important}
+[class*="st-key-fa_apri_"]:not([class*="st-key-fa_apri_tutto"]) [data-testid="stButton"],[class*="st-key-fa_apri_"]:not([class*="st-key-fa_apri_tutto"]) button{width:100%;height:100%;min-height:0}
+[class*="st-key-fa_apri_"]:not([class*="st-key-fa_apri_tutto"]) button{opacity:0;cursor:pointer}
 .fa-apri{margin-top:8px;font-size:.8rem;font-weight:700;opacity:.65;text-align:center;clear:both}
 </style>""", unsafe_allow_html=True)
     for m in visibili:
