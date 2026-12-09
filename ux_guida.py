@@ -256,7 +256,8 @@ def ux_pannello_home():
             # il primo tocco a volte serviva solo a chiudere la tastiera e il pulsante sembrava non fare nulla.
             with st.form("ux_form_frase", clear_on_submit=False, border=False, enter_to_submit=True):
                 st.text_input(t("Che cosa devi fare?"), key="ux_frase", placeholder=t("es. devo comprare il latte"), label_visibility="collapsed")
-                st.form_submit_button("🔎 " + t("Capisci e aiutami"), width="stretch", on_click=_ux_chiedi_capisci, _chiudi=False)
+                st.form_submit_button("🔎 " + t("Capisci e aiutami"), width="stretch", on_click=_ux_chiedi_capisci,
+                                      **({"_chiudi": False} if getattr(st.form_submit_button, "_vm_chiudi", False) else {}))
             cap = ss.get("ux_capito")
             if cap:
                 with st.container(key="ux_risposta"):
