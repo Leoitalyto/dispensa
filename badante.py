@@ -139,6 +139,28 @@ def _bdt_corpo():
                 f"<div style='color:#8ff3ff;font-size:.85rem'>RIMASTO DA DARE ALLA BADANTE</div><div style='color:#fff;font-size:1.7rem;font-weight:800'>{sc_esc(sc_euro(r['saldo']))}</div>"
                 f"<div style='color:#e9eefb'>{sc_esc(frase)}</div>"
                 f"<div style='color:#9fb0cc;font-size:.8rem'>consegnati {sc_esc(sc_euro(r['dato']))} · spesi {sc_esc(sc_euro(r['speso']))}</div></div>", unsafe_allow_html=True)
+    # giorni con un importo molto più alto del normale: quasi sempre un anticipo scritto nel posto sbagliato (10/12/2026)
+    strani = sorted([(k, v) for k, v in (b.get("giorni") or {}).items() if isinstance(v, dict) and _bdt_d(k)
+                     and float(v.get("importo") or 0) > 2 * max(bdt_regola(b, _bdt_d(k))[0], 1)], reverse=True)
+    for k, v in strani[:5]:
+        g_ = _bdt_d(k)
+        normale = bdt_regola(b, g_)[0] if g_.weekday() in bdt_regola(b, g_)[1] else 0.0
+        imp = float(v.get("importo") or 0)
+        with st.container(border=True, key=f"bdt_strano_{k}"):
+            st.warning(f"⚠️ Il {sc_data_scritta(g_, False)} la badante è segnata **{sc_euro(imp)}** invece di **{sc_euro(normale)}**. "
+                       f"Se erano soldi dati in anticipo, vanno tra i «💶 Soldi consegnati», non tra le spese.")
+            w1, w2 = st.columns(2, gap="small")
+            if w1.button(f"↩️ Rimetti {sc_euro(normale)}", key=f"bdt_strano_no_{k}", width="stretch", type="primary"):
+                _bdt_salva(lambda bb, kk=k: bb["giorni"].pop(kk, None), "Badante: giorno normale")
+                st.toast("✅ Sistemato")
+                sc_rerun()
+            if w2.button(f"💶 Era un anticipo di {sc_euro(imp)}", key=f"bdt_strano_ant_{k}", width="stretch"):
+                def _sposta(bb, kk=k, ii=imp):
+                    bb["giorni"].pop(kk, None)
+                    bb["consegne"].append({"id": sc_id(), "data": kk, "importo": ii, "nota": "anticipo (spostato dalle spese)"})
+                _bdt_salva(_sposta, "Badante: anticipo spostato nei soldi consegnati")
+                st.toast("✅ Sistemato")
+                sc_rerun()
     # oggi
     st.markdown("### 📆 Oggi")
     ov = (b.get("giorni") or {}).get(oggi_.isoformat())
