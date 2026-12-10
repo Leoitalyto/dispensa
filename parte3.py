@@ -124,6 +124,8 @@ if not sess:
         st.session_state["_ric_uscito"] = True
         ricordami_cancella_cookie()
         st.warning(t("L'accesso salvato non è più valido: scrivi la tua password."))
+    elif not k:
+        ricordami_leggi_dal_telefono()                  # online il programma non vede il cookie: lo legge il telefono (10/12/2026)
     selettore_lingua("accesso")
     st.caption(t("Tieni sotto controllo scorte, scadenze e allergeni: fotografa il codice a barre e l'app compila i dati del prodotto."))
     with st.form("accesso"):
