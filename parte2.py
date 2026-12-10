@@ -1,3 +1,4 @@
+import os
 
 
 # =====================================================================
@@ -778,10 +779,34 @@ def codice_ricordato():
         return None
     c = None
     try:
-        c = st.context.cookies.get(RIC_COOKIE)
+        if not os.environ.get("VM_PROVA_SENZA_COOKIE"):         # (solo per le prove: si comporta come Streamlit Cloud)
+            c = st.context.cookies.get(RIC_COOKIE)
     except Exception:
         c = None
     return c or st.session_state.get("_ric_k_mem") or st.query_params.get("k")
+
+
+# Streamlit Community Cloud NON passa i cookie al programma (st.context.cookies è vuoto: li toglie per sicurezza).
+# Per questo dal 06/12/2026 il «Ricordami» sul telefono non funzionava online e ogni volta si doveva rifare l'accesso.
+# Correzione del 10/12/2026: nella pagina della password, il telefono legge da solo il suo cookie e ricarica la pagina UNA volta
+# con il codice nell'indirizzo; l'app entra e toglie subito il codice dall'indirizzo (come già faceva). Al massimo un tentativo
+# al minuto per scheda, così non può mai girare in tondo; un codice non più valido viene cancellato dal telefono.
+_RIC_LEGGI_JS = ("(function(){try{var m=document.cookie.match(/(?:^|;\\s*)vm_k=([^;]+)/);if(!m)return;"
+                 "var c=decodeURIComponent(m[1]);if(c.indexOf('t1.')!==0)return;"
+                 "var W=window;try{if(window.top&&window.top.location.href)W=window.top}catch(e){}"
+                 "var u=new URL(W.location.href);if(u.searchParams.get('k'))return;"
+                 "var ss=W.sessionStorage,t=+(ss.getItem('vm_k_prov')||0);if(Date.now()-t>60000){ss.setItem('vm_k_prov',''+Date.now());"
+                 "u.searchParams.set('k',c);W.location.replace(u.toString());}}catch(e){}})();")
+
+
+def ricordami_leggi_dal_telefono():
+    """Nella pagina della password: se il telefono ha il cookie «ricordami», rientra da solo (vedi sopra)."""
+    if st.session_state.get("_ric_uscito") or "_inietta" not in globals():
+        return
+    try:
+        _inietta(_RIC_LEGGI_JS)                                      # noqa: F821
+    except Exception:
+        pass
 
 
 def _ric_cookie_js(valore, secondi):
@@ -812,6 +837,12 @@ def ricordami_scrivi_cookie():
         nel_cookie = st.context.cookies.get(RIC_COOKIE)
     except Exception:
         nel_cookie = None
+    if not ss.get("_ric_prov_pulito") and "_inietta" in globals():   # entrati: il prossimo rientro automatico può ripartire subito
+        ss["_ric_prov_pulito"] = True
+        try:
+            _inietta("try{var W=window;try{if(window.top&&window.top.location.href)W=window.top}catch(e){}W.sessionStorage.removeItem('vm_k_prov')}catch(e){}")   # noqa: F821
+        except Exception:
+            pass
     cod = ss.get("_ric_k_scrivi")
     if cod and cod != nel_cookie and ss.get("_ric_k_scritto") != cod and "_inietta" in globals():
         ss["_ric_k_scritto"] = cod
