@@ -1106,12 +1106,19 @@ def _lu_segnalati_ui(sez, tutti_docs):
         return
     with st.container(border=True, key=f"lu_seg_{sez}"):
         st.markdown(f"**📌 Forse nella sezione sbagliata: {len(seg)}**")
-        st.caption("L'IA pensa che questi documenti stiano meglio in un'altra sezione. Aprili da lì e caricali di nuovo (oppure tocca «Va bene qui»).")
+        qui = LU_SEZ_NOMI.get(sez, LU_SEZIONI[sez]["nome"])
+        st.caption(f"L'IA pensa che questi documenti stiano meglio in un'altra sezione. Per ognuno trovi dove è adesso e dove consiglia di metterlo. "
+                   f"Se è giusto così tocca «Va bene qui»; se vuoi spostarlo, apri la sezione consigliata e caricalo lì.")
         for x in seg[:15]:
             dove = x["lettura_lu"]["dest"]["segnala"]
-            c1, c2 = st.columns([4, 2], gap="small")
-            c1.markdown(f"📄 {_lu_html.escape(_lu_titolo(x))} → **{LU_SEZ_NOMI.get(dove, dove)}**")
-            if c2.button("Va bene qui", key=f"lu_segok_{sez}_{x['id']}", width="stretch"):
+            la = LU_SEZ_NOMI.get(dove, dove)
+            st.markdown(f"<div style='margin:6px 0 2px'>📄 <b>{_lu_html.escape(_lu_titolo(x))}</b><br>"
+                        f"<span style='opacity:.9'>📍 Adesso è in: <b>{_lu_html.escape(qui)}</b></span><br>"
+                        f"<span style='opacity:.9'>💡 L'IA consiglia: <b>{_lu_html.escape(la)}</b></span></div>", unsafe_allow_html=True)
+            c1, c2 = st.columns(2, gap="small")
+            c1.button(f"📂 Apri {la}", key=f"lu_segvai_{sez}_{x['id']}", width="stretch",
+                      on_click=nav_vai, args=({"salute": "salute"}.get(dove, dove),)) if dove in LU_SEZ_NOMI and "nav_vai" in globals() else None
+            if c2.button(f"✅ Va bene qui", key=f"lu_segok_{sez}_{x['id']}", width="stretch"):
                 def _m(d, i=x["id"]):
                     for y in LU_SEZIONI[sez]["docs"](d):
                         if isinstance(y, dict) and y.get("id") == i and isinstance(y.get("lettura_lu"), dict):

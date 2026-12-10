@@ -1350,6 +1350,8 @@ if "ar_voci" in globals() and not globals().get("_pc_ar_fatto"):
     _pc_ar_voci_orig = ar_voci
     if "Percorsi di cura" not in AR_CATEGORIE:
         AR_CATEGORIE.append("Percorsi di cura")
+    if "AR_ICONE" in globals():                                    # la sua icona: senza, l'Archivio si fermava con «KeyError» (10/12/2026)
+        AR_ICONE.setdefault("Percorsi di cura", "🗂️")
 
     def ar_voci(f, nomi_profili):                                                                      # noqa: F811
         voci = _pc_ar_voci_orig(f, nomi_profili)

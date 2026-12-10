@@ -926,6 +926,8 @@ def schermata_auto():
             pulsante_info("auto")
         except Exception:
             pass
+    if "ap_riquadro_patente" in globals():                              # 🪪 la patente (con la CQC) e iPatente, subito in vista (10/12/2026)
+        ap_riquadro_patente()
     a = _au_dati()
     vs = a["veicoli"]
     coda = st.session_state.setdefault("au_coda", [])

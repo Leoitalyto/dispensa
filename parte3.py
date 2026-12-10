@@ -7,6 +7,10 @@ st.set_page_config(page_title=t("La nostra dispensa"), page_icon="🥫", layout=
 # niente righe vuote dentro lo stile: una riga vuota "spezza" il blocco e il codice dello stile compariva
 # scritto sulla pagina (si vedeva in arabo, in alto). Togliere le righe vuote non cambia nessuna regola di stile.
 st.markdown("\n".join(_r for _r in CSS.split("\n") if _r.strip()), unsafe_allow_html=True)
+# niente «trascina in giù per ricaricare» di Chrome sul telefono (10/12/2026): scorrendo verso l'alto quando si era già in cima,
+# Chrome ricaricava tutta l'app. Ora lo scorrimento si ferma lì. Lo scorrimento normale della pagina non cambia.
+st.markdown("<style>html,body,.stApp,[data-testid='stApp'],[data-testid='stAppViewContainer'],[data-testid='stMain']"
+            "{overscroll-behavior-y:none !important}</style>", unsafe_allow_html=True)
 
 archivio = crea_archivio()
 data_oggi = oggi()
