@@ -517,6 +517,8 @@ def fo_pagina(c):
     quando = str(rif.get("aggiornato") or "")[:16].replace("T", " alle ")
     chi = fo_dipendente(wb)
     st.success(f"📎 {rif.get('nome') or 'Modulo'} · anno {fo_anno(wb)}" + (f" · {chi}" if chi else "") + (f" · aggiornato il {quando}" if quando else ""))
+    if "xs_pulsante" in globals():                                   # il modulo intero a schermo pieno: si guarda e si modifica cella per cella
+        xs_pulsante("modulo_ore_fo", rif.get("nome") or "ORE_LAVORO.xlsx", {"tipo": "modulo_ore"})
     oggi = date.today()
     if oggi.year != fo_anno(wb):
         st.warning(f"Il modulo è dell'anno {fo_anno(wb)}, ma oggi è il {oggi.day}/{oggi.month}/{oggi.year}. Per compilare il nuovo anno carica il modulo di quell'anno.")
