@@ -246,6 +246,8 @@ def cob_carica_file():
             if c2.button("✖", key=f"{chiave}_togli", help="Togli questo file"):
                 st.session_state.pop(chiave, None)
                 st.rerun()
+            if chiave == "cob_x" and "xs_pulsante" in globals():   # il foglio a schermo pieno, solo da guardare: il controllo usa i totali calcolati da Excel
+                xs_pulsante("cob_x", nome, {"tipo": "sessione", "chiave": "cob_x", "sola_lettura": True}, "🖥️ Guarda il foglio a schermo pieno")
         else:
             c1.info(f"{et}: ancora nessun file.")
     with st.expander("Se i pulsanti non funzionano: caricamento normale"):

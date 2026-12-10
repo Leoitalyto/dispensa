@@ -193,6 +193,8 @@ def ost_pagina(c):
     nome_f, mime_f, dati_f = letto[0]
     quando = str(salvato.get("aggiornato") or "")[:16].replace("T", " alle ")
     st.success(f"📎 Modulo in uso: **{salvato.get('nome') or nome_f}**" + (f" · caricato il {quando}" if quando else ""))
+    if "xs_pulsante" in globals():                                   # il modulo intero a schermo pieno: si guarda e si modifica cella per cella
+        xs_pulsante("modulo_ore_ost", salvato.get("nome") or nome_f, {"tipo": "modulo_ore"})
     ris, err = ost_leggi(dati_f)
     if err:
         st.error(err)
