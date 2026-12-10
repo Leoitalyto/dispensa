@@ -159,7 +159,7 @@ def cb_barra_casa(c=None):
         try:
             d = sc_dati()
             b = d.get("badante") or {}
-            if b.get("inizio"):
+            if b.get("inizio") or (b.get("consegne") and "bdt_inizio" in globals() and bdt_inizio(b)):      # anche senza Impostazioni salvate (10/12/2026)
                 r = bdt_calcolo(b, sc_oggi())
                 if r["saldo"] < 0:
                     st.error("👵 Badante: i soldi sono finiti. Devi consegnarne altri.")

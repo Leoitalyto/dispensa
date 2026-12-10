@@ -393,7 +393,12 @@ def _sz_bdt_costo(b, g, ini):
     if ini and g < ini:
         return 0.0
     gs = b.get("giorni_sett") if isinstance(b.get("giorni_sett"), list) else range(7)
-    return (sz_num(b.get("tariffa", 20)) or 0.0) if g.weekday() in gs else 0.0
+    tar = sz_num(b.get("tariffa", 20)) or 0.0
+    for x in sorted([x for x in (b.get("storico") or []) if isinstance(x, dict) and x.get("dal")], key=lambda x: str(x["dal"])):
+        if str(x["dal"]) <= g.isoformat():                       # la tariffa in vigore quel giorno (stessa regola di badante.py, 10/12/2026)
+            tar = sz_num(x.get("tariffa")) or 0.0
+            gs = x.get("giorni_sett") if isinstance(x.get("giorni_sett"), list) else gs
+    return tar if g.weekday() in gs else 0.0
 
 
 def _sz_f_badante(d, oggi):
