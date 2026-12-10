@@ -12,7 +12,8 @@ import io
 import re
 import hashlib
 import html as _xs_html
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
+from datetime import time as _xs_ora            # NON «time»: tutti i moduli condividono gli stessi nomi e «time» è il modulo del tempo usato dall'app
 import streamlit as st
 
 XS_ESTENSIONI = (".xlsx", ".xlsm", ".xltx", ".xltm")
@@ -55,7 +56,7 @@ def xs_testo(v):
         return v.strftime("%d/%m/%Y %H:%M")
     if isinstance(v, date):
         return v.strftime("%d/%m/%Y")
-    if isinstance(v, time):
+    if isinstance(v, _xs_ora):
         return v.strftime("%H:%M:%S") if v.second else v.strftime("%H:%M")
     if isinstance(v, timedelta):
         t = int(round(v.total_seconds() / 60))
@@ -84,8 +85,8 @@ def xs_valore(testo, prima=None):
     if m and not isinstance(prima, str):                              # un'ora: resta un'ora (time o durata, come era nella cella; vuota → durata, come il foglio ore)
         segno, h, mi, se = m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4) or 0)
         if mi < 60 and se < 60:
-            if isinstance(prima, time) and not segno and h < 24:
-                return time(h, mi, se)
+            if isinstance(prima, _xs_ora) and not segno and h < 24:
+                return _xs_ora(h, mi, se)
             td = timedelta(hours=h, minutes=mi, seconds=se)
             return -td if segno else td
     m = _XS_RE_DATA.match(s)
