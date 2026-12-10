@@ -26,17 +26,48 @@ def bdt_inizio(b):
     return min(date_) if date_ else None
 
 
+def bdt_regola(b, giorno):
+    """(tariffa, giorni della settimana) in vigore QUEL giorno. Correzione del 10/12/2026: prima, cambiando la tariffa o i giorni
+    nelle Impostazioni, il cambio valeva anche per TUTTI i giorni passati e il conto tornava sbagliato (es. da 20 a 25 €: 200 € spariti).
+    Ora ogni cambio si ricorda in b["storico"] = [{dal, tariffa, giorni_sett}] e vale solo da quel giorno in poi."""
+    gs = b.get("giorni_sett") if isinstance(b.get("giorni_sett"), list) else list(range(7))
+    tar = float(b.get("tariffa", 20) or 0)
+    st_ = sorted([x for x in (b.get("storico") or []) if isinstance(x, dict) and x.get("dal")], key=lambda x: str(x["dal"]))
+    for x in st_:
+        if str(x["dal"]) <= giorno.isoformat():
+            tar = float(x.get("tariffa", tar) or 0)
+            gs = x.get("giorni_sett") if isinstance(x.get("giorni_sett"), list) else gs
+    return tar, gs
+
+
 def bdt_costo(b, giorno):
-    """Quanto costa la badante in quel giorno: scelta del giorno, altrimenti la tariffa se è un giorno di lavoro."""
+    """Quanto costa la badante in quel giorno: scelta del giorno, altrimenti la tariffa IN VIGORE QUEL GIORNO se è un giorno di lavoro."""
     ov = (b.get("giorni") or {}).get(giorno.isoformat())
     if isinstance(ov, dict):
         return float(ov.get("importo") or 0)
     ini = bdt_inizio(b)
     if ini and giorno < ini:
         return 0.0
-    if giorno.weekday() in (b.get("giorni_sett") if isinstance(b.get("giorni_sett"), list) else range(7)):
-        return float(b.get("tariffa", 20) or 0)
-    return 0.0
+    tar, gs = bdt_regola(b, giorno)
+    return tar if giorno.weekday() in gs else 0.0
+
+
+def bdt_cambia_regola(bb, tariffa, giorni_sett, dal):
+    """Nuova tariffa o nuovi giorni da «dal» in poi: i giorni prima restano con la regola di prima."""
+    vecchia = {"tariffa": float(bb.get("tariffa", 20) or 0), "giorni_sett": bb.get("giorni_sett") if isinstance(bb.get("giorni_sett"), list) else list(range(7))}
+    if vecchia["tariffa"] == float(tariffa) and sorted(vecchia["giorni_sett"]) == sorted(giorni_sett):
+        return False
+    st_ = [x for x in (bb.get("storico") or []) if isinstance(x, dict) and x.get("dal")]
+    if not st_:
+        st_ = [dict(vecchia, dal="0001-01-01")]                      # la regola usata finora vale per tutto il passato
+    st_ = [x for x in st_ if str(x["dal"]) < dal]                     # un cambio con la stessa data (o dopo) viene sostituito
+    st_.append({"dal": dal, "tariffa": float(tariffa), "giorni_sett": list(giorni_sett)})
+    bb["storico"] = st_
+    oggi_iso = _bd_dt.date.today().isoformat()
+    attuale = [x for x in st_ if str(x["dal"]) <= oggi_iso]
+    if attuale:                                                       # «tariffa» e «giorni_sett» = quelle in vigore oggi
+        bb["tariffa"], bb["giorni_sett"] = attuale[-1]["tariffa"], attuale[-1]["giorni_sett"]
+    return True
 
 
 def bdt_calcolo(b, oggi):
@@ -166,11 +197,22 @@ def _bdt_corpo():
         n_ore = s2.number_input("Ore al giorno", min_value=0.0, value=ore, step=0.5, key="bdt_oreset")
         att = b.get("giorni_sett") if isinstance(b.get("giorni_sett"), list) else list(range(7))
         sel = st.multiselect("Giorni in cui viene di solito", BDT_GIORNI, default=[BDT_GIORNI[i] for i in att if 0 <= i < 7], key="bdt_gs")
+        cambia = float(n_tar) != tariffa or sorted(BDT_GIORNI.index(x) for x in sel) != sorted(att)
+        dal = oggi_
+        if cambia:
+            dal = st.date_input("La nuova tariffa (o i nuovi giorni) vale dal giorno", value=oggi_, format="DD/MM/YYYY", key="bdt_dal")
+            st.caption("I giorni prima di questa data restano con la tariffa di prima: il conto già fatto non cambia.")
         ini = st.date_input("Conto le spese dal giorno", value=bdt_inizio(b) or oggi_, format="DD/MM/YYYY", key="bdt_ini")
         if st.button("💾 Salva le impostazioni", key="bdt_set_ok", width="stretch"):
-            _bdt_salva(lambda bb: bb.update({"tariffa": float(n_tar), "ore": float(n_ore), "giorni_sett": [BDT_GIORNI.index(x) for x in sel], "inizio": ini.isoformat()}), "Badante: impostazioni")
+            def _imp(bb, gs=[BDT_GIORNI.index(x) for x in sel]):
+                bdt_cambia_regola(bb, float(n_tar), gs, dal.isoformat())
+                bb.update({"ore": float(n_ore), "inizio": ini.isoformat()})
+            _bdt_salva(_imp, "Badante: impostazioni")
             st.toast("✅ Salvate")
             sc_rerun()
+        stor = sorted([x for x in (b.get("storico") or []) if isinstance(x, dict) and x.get("dal") and x["dal"] > "0001-01-01"], key=lambda x: x["dal"])
+        if stor:
+            st.caption("Cambi di tariffa: " + " · ".join(f"dal {sc_data_scritta(_bdt_d(x['dal']), False)} {sc_euro(x.get('tariffa'))}" for x in stor))
     # contatti e note
     st.markdown("### 📇 Contatti e note")
     contatti = st.text_area("Contatti della badante (nome, telefono…)", value=b.get("contatti", ""), key="bdt_cont", height=90)
