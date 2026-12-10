@@ -231,7 +231,7 @@ def schermata_archivio():
     st.markdown(_AR_CSS, unsafe_allow_html=True)
     # le linguette di classificazione: una categoria alla volta
     conteggi = {c: sum(1 for v in voci if v["categoria"] == c) for c in AR_CATEGORIE}
-    etichette = [f"📚 Tutti ({len(voci)})"] + [f"{AR_ICONE[c]} {c} ({conteggi[c]})" for c in AR_CATEGORIE if conteggi[c]]
+    etichette = [f"📚 Tutti ({len(voci)})"] + [f"{AR_ICONE.get(c, '📎')} {c} ({conteggi[c]})" for c in AR_CATEGORIE if conteggi[c]]
     cat_con = [c for c in AR_CATEGORIE if conteggi[c]]
     if hasattr(st, "pills"):
         scelta = st.pills("Categoria", etichette, default=etichette[0], key="ar_cat", label_visibility="collapsed")
