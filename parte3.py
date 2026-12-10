@@ -10,8 +10,9 @@ st.markdown("\n".join(_r for _r in CSS.split("\n") if _r.strip()), unsafe_allow_
 # niente «trascina in giù per ricaricare» di Chrome sul telefono (10/12/2026): scorrendo verso l'alto quando si era già in cima,
 # Chrome ricaricava tutta l'app. Ora lo scorrimento si ferma lì. Lo scorrimento normale della pagina non cambia.
 st.markdown("<style>html,body,.stApp,[data-testid='stApp'],[data-testid='stAppViewContainer'],[data-testid='stMain']"
-            "{overscroll-behavior-y:none !important}"
-            "[data-testid='stDialog'] *,div[role='dialog'],div[role='dialog'] *{overscroll-behavior:contain !important}</style>", unsafe_allow_html=True)
+            "{overscroll-behavior-y:none !important}</style>", unsafe_allow_html=True)
+# NIENTE overscroll-behavior sugli elementi DENTRO le finestre (10/12/2026): «contain» su tutti gli elementi bloccava lo
+# scorrimento col dito nelle finestre (es. Badante) sul telefono. Il trascina-per-ricaricare lo ferma già la regola qui sopra.
 
 archivio = crea_archivio()
 data_oggi = oggi()
