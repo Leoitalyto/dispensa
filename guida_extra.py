@@ -314,7 +314,9 @@ Se hai **più case**, tutto è **separato per ogni casa**: scegli la casa in alt
 5. **Programmi**: nella tendina **⚙️ Programmi**, **➕ Programma** o **📑 Duplica** creano un altro calendario (per esempio «Estate»); **✅ Usa questo programma** decide quale segue gli avvisi.
 6. **Avvisi**: sono **spenti** finché non tocchi **🔔 Accendi gli avvisi** (in cima alla tabella); per fermarli tocca **🔕 Spegni gli avvisi**. Quando sono accesi puoi scegliere la **sera prima** (di solito alle 20:00), la **mattina stessa** e un **secondo promemoria**, a ore tue e solo per i tipi che vuoi. Il messaggio arriva **entro mezz'ora dall'ora scelta**. Spegnendoli non ricevi nemmeno il promemoria degli ingombranti. Per un **allarme del telefono** scarica il calendario (.ics): con gli avvisi spenti il calendario non ha allarmi.
 
-In **Ritiro ingombranti** salvi i servizi da chiamare (Comune, azienda dei rifiuti, ditte), **come si prenota**, i giorni di ritiro, il costo e la data del **prossimo ritiro prenotato**: il giorno prima ricevi un promemoria insieme alla raccolta.""",
+In **Ritiro ingombranti** salvi i servizi da chiamare (Comune, azienda dei rifiuti, ditte), **come si prenota**, i giorni di ritiro, il costo e la data del **prossimo ritiro prenotato**: il giorno prima ricevi un promemoria insieme alla raccolta.
+
+Con **📄 Leggi un PDF con l'IA** carichi il volantino o il regolamento del Comune (anche scansionato): l'IA scrive nella pagina **date, come prenotare, numeri, cosa si ritira e cosa no, regole e costi**. Puoi correggere il testo con **✏️**, riaprire il PDF originale e creare con un tocco la **scheda del servizio** già compilata.""",
       "raccolta differenziata calendario rifiuti organico carta plastica vetro ingombranti ritiro promemoria festivo variazione", ("raccolta", "rifiuti"))
 
     # ================= Casa → Amministrazione: scambio con un altro utente

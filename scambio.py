@@ -52,7 +52,7 @@ def sc_estrai(d, sezione):
         # l'AMMINISTRAZIONE di Casa (casa_amministrazione.py), tutta insieme: scheda dell'amministratore, spese con rate e pagamenti, professionisti (la rubrica di Riferimenti, con i campi in più)
         # e interventi, raccolta differenziata con variazioni e tipi, ingombranti. Dei Documenti e dei Beni si portano SOLO quelli citati (allegati, ricevute, preventivi, interventi).
         docs_tutti = {x.get("id"): x for x in c.get("documenti", []) if x.get("tipo") not in tipi}
-        parte = {k: c.get(k, []) for k in ("amministratori", "spese_amm", "contatti_casa", "contatti_extra", "interventi_prof", "raccolta", "raccolta_ecc", "ingombranti")}
+        parte = {k: c.get(k, []) for k in ("amministratori", "spese_amm", "contatti_casa", "contatti_extra", "interventi_prof", "raccolta", "raccolta_ecc", "ingombranti", "ingombranti_pdf")}
         parte["tipi_rifiuto"], parte["categorie_prof"] = c.get("tipi_rifiuto", []), c.get("categorie_prof", [])
         ids_doc = set()
         for sp in parte["spese_amm"]:
@@ -110,7 +110,7 @@ def sc_conta(dati):
 
 _SC_NOMI = {"articoli": "prodotti", "profili": "persone", "medicinali": "medicinali", "terapie": "terapie", "visite": "visite", "prescrizioni": "ricette", "vaccinazioni": "vaccinazioni",
             "documenti": "documenti", "archivio_foto": "foto", "case": "case", "beni": "beni", "manutenzioni": "interventi", "contatti_casa": "riferimenti", "amministratori": "amministratori", "spese_amm": "spese", "interventi_prof": "interventi dei professionisti",
-            "raccolta": "programmi di raccolta", "raccolta_ecc": "variazioni", "ingombranti": "servizi ingombranti", "contatti_extra": "schede di professionisti", "interventi_prof": "interventi dei professionisti", "tipi_rifiuto": "tipi di rifiuto", "categorie_prof": "categorie", "contatti_lavoro": "contatti", "lavori": "lavori"}
+            "raccolta": "programmi di raccolta", "raccolta_ecc": "variazioni", "ingombranti": "servizi ingombranti", "ingombranti_pdf": "PDF degli ingombranti letti", "contatti_extra": "schede di professionisti", "interventi_prof": "interventi dei professionisti", "tipi_rifiuto": "tipi di rifiuto", "categorie_prof": "categorie", "contatti_lavoro": "contatti", "lavori": "lavori"}
 
 
 # Limiti verificati il 13/11/2026 (possono cambiare): WhatsApp, inviando come DOCUMENTO, fino a 2 GB; Telegram 2 GB; le caselle email di solito 20-25 MB; SwissTransfer (Infomaniak, Svizzera) 50 GB
