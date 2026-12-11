@@ -1887,7 +1887,7 @@ def _ca_dati():
     return c
 
 
-_CA_LISTE_CASA = ("beni", "documenti", "manutenzioni", "contatti_casa", "amministratori", "spese_amm", "contatti_extra", "interventi_prof", "raccolta", "raccolta_ecc", "ingombranti")   # le ultime sette: scheda «🏢 Amministrazione» (casa_amministrazione.py)
+_CA_LISTE_CASA = ("beni", "documenti", "manutenzioni", "contatti_casa", "amministratori", "spese_amm", "contatti_extra", "interventi_prof", "raccolta", "raccolta_ecc", "ingombranti", "ingombranti_pdf")   # le ultime otto: scheda «🏢 Amministrazione» (casa_amministrazione.py)
 
 
 def _ca_salva(fn, messaggio):

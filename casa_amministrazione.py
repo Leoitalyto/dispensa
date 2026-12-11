@@ -1710,20 +1710,27 @@ def _amm_schermata_raccolta(c):
 
 
 # ---------- 🛋️ RITIRO INGOMBRANTI ----------
-def _amm_dlg_ingombranti(c, m=None):
+def _amm_dlg_ingombranti(c, m=None, pre=None):
+    """m = servizio da modificare; pre = valori già compilati per uno nuovo (es. letti da un PDF con l'IA, casa_ingombranti_pdf.py)."""
+    if m is None and pre:
+        m_pre = dict(pre)
+    else:
+        m_pre = None
+
     def _finestra():
-        k = "amm_ig_" + (m["id"] if m else "nuovo")
-        nome = st.text_input("Servizio o azienda *", value=(m or {}).get("nome", ""), key=k + "_n", placeholder="es. AMIAT ritiro ingombranti, Comune di …")
+        m_ = m if m is not None else m_pre
+        k = "amm_ig_" + (m["id"] if m else ("pdf_" + str(abs(hash(m_pre.get("nome", ""))) % 10**6) if m_pre else "nuovo"))
+        nome = st.text_input("Servizio o azienda *", value=(m_ or {}).get("nome", ""), key=k + "_n", placeholder="es. AMIAT ritiro ingombranti, Comune di …")
         c1, c2 = st.columns(2)
-        tel = c1.text_input("Telefono / numero verde", value=(m or {}).get("telefono", ""), key=k + "_t")
-        cell = c2.text_input("Cellulare / WhatsApp", value=(m or {}).get("cellulare", ""), key=k + "_c")
-        email = st.text_input("Email", value=(m or {}).get("email", ""), key=k + "_e")
-        sito = cc_campo_sito((m or {}).get("sito", ""), k + "_s", "🌐 Sito per prenotare (facoltativo)")
-        come = st.text_area("Come si prenota", value=(m or {}).get("come", ""), key=k + "_come", height=80, placeholder="es. telefonare con 3 giorni d'anticipo; max 3 pezzi")
-        orari = st.text_input("Giorni e orari del ritiro", value=(m or {}).get("orari", ""), key=k + "_o", placeholder="es. giovedì mattina")
-        costo = st.text_input("Costo", value=(m or {}).get("costo", ""), key=k + "_costo", placeholder="es. gratuito 2 volte l'anno")
-        note = st.text_area("Note", value=(m or {}).get("note", ""), key=k + "_note", height=70)
-        pr = st.date_input("Prossimo ritiro prenotato (facoltativo)", value=date.fromisoformat(m["prossimo_ritiro"]) if (m or {}).get("prossimo_ritiro") else None, key=k + "_pr", format="DD/MM/YYYY")
+        tel = c1.text_input("Telefono / numero verde", value=(m_ or {}).get("telefono", ""), key=k + "_t")
+        cell = c2.text_input("Cellulare / WhatsApp", value=(m_ or {}).get("cellulare", ""), key=k + "_c")
+        email = st.text_input("Email", value=(m_ or {}).get("email", ""), key=k + "_e")
+        sito = cc_campo_sito((m_ or {}).get("sito", ""), k + "_s", "🌐 Sito per prenotare (facoltativo)")
+        come = st.text_area("Come si prenota", value=(m_ or {}).get("come", ""), key=k + "_come", height=80, placeholder="es. telefonare con 3 giorni d'anticipo; max 3 pezzi")
+        orari = st.text_input("Giorni e orari del ritiro", value=(m_ or {}).get("orari", ""), key=k + "_o", placeholder="es. giovedì mattina")
+        costo = st.text_input("Costo", value=(m_ or {}).get("costo", ""), key=k + "_costo", placeholder="es. gratuito 2 volte l'anno")
+        note = st.text_area("Note", value=(m_ or {}).get("note", ""), key=k + "_note", height=70)
+        pr = st.date_input("Prossimo ritiro prenotato (facoltativo)", value=date.fromisoformat(m_["prossimo_ritiro"]) if (m_ or {}).get("prossimo_ritiro") else None, key=k + "_pr", format="DD/MM/YYYY")
         c1, c2 = st.columns(2, gap="small")
         if c1.button("💾 Salva", key=k + "_ok", type="primary", width="stretch"):
             if not nome.strip():
@@ -1751,6 +1758,8 @@ def _amm_schermata_ingombranti(c):
     st.subheader("🛋️ Ritiro ingombranti")
     st.caption("Mobili, materassi, elettrodomestici: i servizi da chiamare per farli ritirare, come si prenota e quando passano.")
     lista = _amm_lista(c, "ingombranti")
+    if "igp_sezione" in globals():                                   # 📄 PDF letto dall'IA → testo per la pagina (casa_ingombranti_pdf.py)
+        igp_sezione(c)
     if st.button("➕ Aggiungi un servizio", key="amm_ig_nuovo", width="stretch", type="primary" if not lista else "secondary"):
         _amm_dlg_ingombranti(c, None)
     if not lista:
