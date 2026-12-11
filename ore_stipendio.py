@@ -48,6 +48,15 @@ def ost_leggi(dati):
     mancanti = [m for m in OST_MESI if m not in wb.sheetnames]
     if mancanti or "Parametri" not in wb.sheetnames:
         return None, "Questo non è il modulo «ORE LAVORO»: mancano i fogli dei mesi o il foglio «Parametri». Carica il file ORE_LAVORO_20_ANNI aggiornato."
+    if "xs_riempi_risultati" in globals():                    # file salvato senza i risultati (per esempio dal Foglio ore): si calcolano LE FORMULE DEL FILE
+        try:
+            celle = {m: [(r, c) for r in range(1, 100) for c in (1, 6)] for m in OST_MESI}
+            celle["GENNAIO"].append((1, 15))
+            celle["Parametri"] = [(r, c) for r in range(1, 41) for c in range(1, 12)]
+            with st.spinner("Calcolo lo stipendio con le formule del tuo modulo (la prima volta può volerci un minuto)…"):
+                xs_riempi_risultati(wb, dati, "", fogli=set(OST_MESI) | {"Parametri"}, righe=celle)
+        except Exception:
+            pass
     mesi, calcolato = [], False
     for m in OST_MESI:
         ws = wb[m]
