@@ -209,7 +209,12 @@ def ost_pagina(c):
         st.error(err)
         return
     if not ris["calcolato"]:
-        st.warning("Il file non contiene i risultati dei calcoli (non è mai stato aperto in Excel). Aprilo con Excel o Fogli Google, salvalo e caricalo di nuovo.")
+        if st.session_state.get("xs_stato_riempi") == "in_corso" and "xs_attesa_calcolo" in globals():
+            xs_attesa_calcolo("⏳ Sto calcolando lo stipendio con le formule del tuo modulo. La prima volta (e dopo ogni modifica del modulo) può volerci un paio di minuti: la pagina si aggiorna da sola.")
+            return
+        st.warning("Non sono riuscito a calcolare lo stipendio con le formule del modulo. Riprova tra poco; se continua, apri il modulo con Excel, salvalo e caricalo di nuovo.")
+        if "xs_mostra_diagnosi" in globals():
+            xs_mostra_diagnosi()
         return
     mesi = ris["mesi"]
     oggi_ = datetime.now()

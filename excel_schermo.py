@@ -156,35 +156,50 @@ def _xs_cartella():
         return "."
 
 
-@st.cache_data(ttl=6 * 3600, max_entries=16, show_spinner=False)
-def xs_calcola_celle(impronta, _dati, nome, richieste, secondi=XS_CALCOLO_SECONDI):
-    """Calcola le FORMULE DEL FILE per le celle richieste ((foglio, cella), …) in un processo separato (xs_calcolatore.py, con pycel).
-    Serve quando il file è stato salvato senza i risultati (per esempio dal Foglio ore). Ritorna ({(foglio, cella): valore}, finito)."""
-    if not richieste:
-        return {}, True
+def _xs_esegui_calcolo(dati, nome, richieste, secondi, cartella):
+    """Avvia xs_calcolatore.py e aspetta. Ritorna (valori, finito, diagnosi). Tutto dentro la funzione: gira anche in un thread."""
     import json as _xs_json
     import os as _xs_os
     import subprocess as _xs_sp
     import sys as _xs_sys
     import tempfile as _xs_tmp
-    script = _xs_os.path.join(_xs_cartella(), "xs_calcolatore.py")
+    import time as _xs_tempo
+    diag = {"inizio": _xs_tempo.strftime("%H:%M:%S"), "celle": len(richieste)}
+    script = _xs_os.path.join(cartella, "xs_calcolatore.py")
     if not _xs_os.path.exists(script):
-        return {}, False
+        diag["errore"] = "manca xs_calcolatore.py in " + cartella
+        return {}, False, diag
     cart = _xs_tmp.mkdtemp(prefix="xs_")
+    t0 = _xs_tempo.monotonic()
     try:
         f_x = _xs_os.path.join(cart, "foglio" + (".xlsm" if str(nome or "").lower().endswith(".xlsm") else ".xlsx"))
         f_r = _xs_os.path.join(cart, "richieste.json")
         with open(f_x, "wb") as fh:
-            fh.write(_dati)
+            fh.write(dati)
         with open(f_r, "w", encoding="utf-8") as fh:
             _xs_json.dump([list(x) for x in richieste], fh)
         try:
-            p = _xs_sp.run([_xs_sys.executable, script, f_x, f_r, str(secondi)], capture_output=True, text=True, timeout=secondi + 60)
-            ris = _xs_json.loads((p.stdout or "").strip().splitlines()[-1]) if p.stdout else {}
+            p = _xs_sp.run([_xs_sys.executable, script, f_x, f_r, str(secondi)], capture_output=True, text=True, timeout=secondi + 90)
+        except _xs_sp.TimeoutExpired:
+            diag["errore"] = f"tempo scaduto ({secondi + 90} s)"
+            return {}, False, diag
+        except Exception as e:
+            diag["errore"] = f"avvio: {type(e).__name__}: {e}"
+            return {}, False, diag
+        diag["codice"] = p.returncode
+        diag["stderr"] = "\n".join((p.stderr or "").strip().splitlines()[-6:])
+        try:
+            ris = _xs_json.loads((p.stdout or "").strip().splitlines()[-1])
         except Exception:
-            return {}, False
-        return {(a, b): v for a, b, v in ris.get("valori") or []}, bool(ris.get("finito"))
+            diag["errore"] = "risposta vuota (il calcolo si è interrotto" + (", forse per la memoria" if p.returncode in (-9, 137) else "") + ")"
+            return {}, False, diag
+        valori = {(a, b): v for a, b, v in ris.get("valori") or []}
+        diag["calcolate"] = len(valori)
+        if ris.get("errore"):
+            diag["errore"] = ris["errore"]
+        return valori, bool(ris.get("finito")), diag
     finally:
+        diag["secondi"] = round(_xs_tempo.monotonic() - t0, 1)
         try:
             import shutil as _xs_sh
             _xs_sh.rmtree(cart, ignore_errors=True)
@@ -192,10 +207,83 @@ def xs_calcola_celle(impronta, _dati, nome, richieste, secondi=XS_CALCOLO_SECOND
             pass
 
 
+@st.cache_resource(show_spinner=False)
+def _xs_magazzino():
+    """Risultati dei calcoli (per tutto il server) e calcoli in corso. Si tengono solo i calcoli RIUSCITI: un errore si riprova."""
+    import threading as _xs_thr
+    return {"ris": {}, "in_corso": {}, "diag": {}}, _xs_thr.Lock()
+
+
+def xs_calcola_celle(impronta, _dati, nome, richieste, secondi=XS_CALCOLO_SECONDI, attendi=30):
+    """Calcola le FORMULE DEL FILE per le celle richieste ((foglio, cella), …) in un processo separato (xs_calcolatore.py, con pycel).
+    Il calcolo continua in sottofondo: qui si aspetta al massimo «attendi» secondi.
+    Ritorna (valori {(foglio, cella): valore}, finito, stato): stato = ok | in_corso | errore. La diagnosi è in xs_diagnosi(...)."""
+    if not richieste:
+        return {}, True, "ok"
+    import threading as _xs_thr
+    chiave = (impronta, hashlib.md5(repr(richieste).encode()).hexdigest())
+    mag, blocco = _xs_magazzino()
+    with blocco:
+        if chiave in mag["ris"]:
+            v, f = mag["ris"][chiave]
+            return v, f, "ok"
+        th = mag["in_corso"].get(chiave)
+        if th is None:
+            cartella = _xs_cartella()
+
+            def _lavoro(dati=bytes(_dati), richieste=tuple(richieste)):
+                try:
+                    v, f, d = _xs_esegui_calcolo(dati, nome, richieste, secondi, cartella)
+                except Exception as e:
+                    v, f, d = {}, False, {"errore": f"{type(e).__name__}: {e}"}
+                with blocco:
+                    if v:
+                        mag["ris"][chiave] = (v, f)
+                        while len(mag["ris"]) > 12:
+                            mag["ris"].pop(next(iter(mag["ris"])))
+                    mag["diag"][chiave] = d
+                    mag["in_corso"].pop(chiave, None)
+            th = _xs_thr.Thread(target=_lavoro, daemon=True)
+            mag["in_corso"][chiave] = th
+            th.start()
+    th.join(timeout=attendi)
+    with blocco:
+        if chiave in mag["ris"]:
+            v, f = mag["ris"][chiave]
+            return v, f, "ok"
+        if chiave in mag["in_corso"]:
+            return {}, False, "in_corso"
+        d = mag["diag"].get(chiave) or {}
+    st.session_state["xs_diagnosi"] = d
+    return {}, False, "errore"
+
+
+def xs_attesa_calcolo(testo="⏳ Sto calcolando con le formule del tuo file. La prima volta può volerci un paio di minuti: la pagina si aggiorna da sola."):
+    """Mentre il calcolo gira in sottofondo: avviso e aggiornamento automatico della pagina quando finisce."""
+    st.info(testo)
+    mag, blocco = _xs_magazzino()
+
+    @st.fragment(run_every=5)
+    def _controlla():
+        with blocco:
+            fermi = not mag["in_corso"]
+        if fermi:
+            st.rerun()
+        st.caption("…calcolo in corso")
+    _controlla()
+
+
+def xs_mostra_diagnosi():
+    d = st.session_state.get("xs_diagnosi")
+    if d:
+        with st.expander("🔧 Dettagli del calcolo (se lo mandi a Claude capisce cosa non va)"):
+            st.code("\n".join(f"{k}: {v}" for k, v in d.items()), language=None)
+
+
 def xs_riempi_risultati(wb_valori, dati, nome, fogli=None, righe=None, secondi=None):
     """Mette nel file aperto con data_only (wb_valori) i risultati delle formule che mancano, calcolati dalle formule del file.
     fogli = nomi dei fogli da completare (tutti se None); righe = {foglio: [(riga, colonna), …]} per limitarsi a certe celle.
-    Ritorna (quante celle riempite, finito)."""
+    Ritorna (quante celle riempite, finito). Lo stato del calcolo (ok | in_corso | errore) resta in st.session_state["xs_stato_riempi"]."""
     wb_f = _xs_apri(dati, False, nome)
     richieste = []
     for ws in wb_f.worksheets:
@@ -209,9 +297,11 @@ def xs_riempi_risultati(wb_valori, dati, nome, fogli=None, righe=None, secondi=N
             cf = ws.cell(r, c)
             if _xs_formula(cf.value) and ws_v.cell(r, c).value is None:
                 richieste.append((ws.title, cf.coordinate))
+    st.session_state["xs_stato_riempi"] = "ok"
     if not richieste:
         return 0, True
-    valori, finito = xs_calcola_celle(hashlib.md5(dati).hexdigest(), dati, nome, tuple(richieste), secondi or XS_CALCOLO_SECONDI_STIPENDIO)
+    valori, finito, stato = xs_calcola_celle(hashlib.md5(dati).hexdigest(), dati, nome, tuple(richieste), secondi or XS_CALCOLO_SECONDI_STIPENDIO, attendi=40)
+    st.session_state["xs_stato_riempi"] = stato
     n = 0
     for (foglio, cella), v in valori.items():
         if v is None or (isinstance(v, str) and v.startswith("#")):
@@ -339,7 +429,9 @@ def _xs_con_risultati(foglio, dati, nome):
         if len(mancanti) > XS_CALCOLO_MAX_CELLE:
             return foglio, "parziale"
         with st.spinner("Calcolo date e totali con le formule del file (la prima volta qualche secondo)…"):
-            ris, finito = xs_calcola_celle(hashlib.md5(dati).hexdigest(), dati, nome, tuple((foglio["nome"], k) for k in mancanti))
+            ris, finito, stato_c = xs_calcola_celle(hashlib.md5(dati).hexdigest(), dati, nome, tuple((foglio["nome"], k) for k in mancanti), attendi=25)
+        if stato_c == "in_corso":
+            return foglio, "in_corso"
         valori = {k: v for (f_, k), v in ris.items()}
     except Exception:
         valori, finito = {}, False
@@ -561,6 +653,11 @@ def xs_schermo_pieno():
             st.button("🔄 In orizzontale", key="xs_gira", width="stretch", help="Tutto schermo con il telefono girato: più colonne insieme")
         foglio = next(f for f in fogli if f["nome"] == sel)
         foglio, stato_calcolo = _xs_con_risultati(foglio, dati, nome)
+        if stato_calcolo == "in_corso":
+            xs_attesa_calcolo("⏳ Sto calcolando date e totali di questo foglio con le formule del file: la tabella si aggiorna da sola tra poco.")
+            stato_calcolo = "parziale"
+        elif stato_calcolo == "parziale":
+            xs_mostra_diagnosi()
         altezza = int(st.session_state.get("xs_altezza", 560))
         if modo == "👁️ Guarda":
             st.dataframe(xs_tabella(foglio), width="stretch", height=altezza, key=f"xs_vista_{chiave}")
