@@ -13,6 +13,11 @@ import warnings
 
 def _xs_pycel_pronto():
     """La libreria «pycel» (calcola le formule di Excel cella per cella). WEEKDAY con il secondo argomento (2 = lunedì primo giorno) va aggiunto."""
+    import ast as _xs_ast
+    if not hasattr(_xs_ast, "Str"):                                   # Python 3.14 (Streamlit Cloud) non ha più ast.Str: pycel la usa per ogni formula con + - * / =
+        def _str(s=None, **k):
+            return _xs_ast.Constant(value=s)
+        _xs_ast.Str = _str
     import pycel.lib.date_time as _xs_pdt
     if not getattr(_xs_pdt, "_xs_weekday_ok", False):
         _base = _xs_pdt.weekday
@@ -129,7 +134,7 @@ def main():
     with open(file_r, encoding="utf-8") as fh:
         richieste = json.load(fh)
     fine = _xs_tempo.monotonic() + secondi
-    out, finito = [], True
+    out, finito, primo_errore = [], True, []
     try:
         xl = _xs_pycel_pronto()(filename=percorso)
     except Exception as e:
@@ -141,12 +146,17 @@ def main():
             break
         try:
             x = xl.evaluate(f"'{foglio}'!{cella}")
-        except Exception:
+        except Exception as e:
+            if not primo_errore:
+                primo_errore.append(f"{foglio}!{cella}: {type(e).__name__}: {e}"[:300])
             continue
         if isinstance(x, (tuple, list)):
             continue
         out.append([foglio, cella, _semplice(x)])
-    print(json.dumps({"valori": out, "finito": finito}))
+    ris = {"valori": out, "finito": finito}
+    if primo_errore and not out:                                     # nessuna cella calcolata: si dice perché (si vede in «🔧 Dettagli del calcolo»)
+        ris["errore"] = primo_errore[0]
+    print(json.dumps(ris))
 
 
 if __name__ == "__main__":
