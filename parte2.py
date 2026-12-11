@@ -595,6 +595,25 @@ def crea_archivio():
     return ArchivioLocale(os.environ.get("DISPENSA_DATI", "dati_locali"))
 
 
+# L'archivio resta in memoria sul server fra un ridisegno e l'altro, con il codice del momento in cui è nato. Se è nato mentre un nome comune
+# era rovinato (10/12/2026: «time» coperto da un altro file), continuerebbe a dare errore anche dopo la correzione, fino al riavvio dell'app.
+# Qui si controlla che il suo codice veda i nomi giusti; altrimenti lo si rifà subito con il codice di adesso.
+def _archivio_sano(_a):
+    try:
+        _g = type(_a).__dict__.get("_mem_leggi") or next(v for v in type(_a).__dict__.values() if callable(v) and hasattr(v, "__globals__"))
+        _g = _g.__globals__
+        return _g.get("time") is time and _g.get("os") is os
+    except Exception:
+        return True
+
+
+try:
+    if not _archivio_sano(crea_archivio()):
+        crea_archivio.clear()
+except Exception:
+    pass
+
+
 @st.cache_data(ttl=15, show_spinner=False)
 def carica_dati(_archivio, nome):
     return _archivio.leggi(nome)

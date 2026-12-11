@@ -289,14 +289,76 @@ def _xs_salva(fonte, nome, nuovi):
 # ----------------------------------------------------------------------------------------------------------------------------
 def xs_pulsante(chiave, nome, fonte, etichetta="🖥️ Apri a schermo pieno (guarda e modifica)"):
     """Il pulsante che apre il file Excel a schermo pieno."""
+    _xs_inietta_js()
     if st.button(etichetta, key=f"xs_apri_{chiave}", width="stretch", type="primary"):
         st.session_state["xs_aperto"] = {"chiave": chiave, "nome": nome, "fonte": fonte, "lv_sezione": st.session_state.get("lv_sezione")}
         st.session_state.pop(f"xs_modo_{chiave}", None)
         st.rerun()
 
 
+# Lo schermo intero VERO del telefono (come la tabella della Dispensa, tabella_intera.py): al tocco di «Apri a schermo pieno» il browser
+# toglie le sue barre; quando la pagina del foglio si chiude, si esce anche dallo schermo intero. Serve il tocco dell'utente: per questo è nel clic.
+_XS_JS = r"""
+(function () {
+  var w = window, d = w.document;
+  try {
+    if (w.__xsAttivo) return;
+    w.__xsAttivo = true;
+    var visto = false;
+    function entra() {
+      try {
+        var el = d.documentElement;
+        if (d.fullscreenElement) return;
+        var p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null);
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) {}
+    }
+    function esci() {
+      try { if (w.screen.orientation && w.screen.orientation.unlock) w.screen.orientation.unlock(); } catch (e) {}
+      try { if (d.fullscreenElement && d.exitFullscreen) d.exitFullscreen(); } catch (e) {}
+    }
+    d.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[class*="st-key-xs_apri_"] button,.st-key-xs_intero button') : null;
+      if (b) { visto = false; entra(); }
+      var g = e.target && e.target.closest ? e.target.closest('.st-key-xs_gira button') : null;
+      if (g) { entra(); try { w.screen.orientation.lock('landscape').catch(function () {}); } catch (e2) {} }
+    }, true);
+    new w.MutationObserver(function () {
+      var aperta = !!d.querySelector('.st-key-xs_pieno');
+      if (aperta) visto = true;
+      else if (visto) { visto = false; esci(); }
+    }).observe(d.body, {childList: true, subtree: true});
+  } catch (err) { }
+})();
+"""
+
+
+def _xs_inietta_js():
+    """Lo script dello schermo intero, una volta per sessione (stesso sistema di tabella_intera.py)."""
+    if st.session_state.get("_xs_js"):
+        return
+    st.session_state["_xs_js"] = True
+    import json as _xs_json
+    pagina = ("<script>(function(){"
+              "function ok(x){try{return !!x.document.querySelector('[data-testid=\\\"stApp\\\"],.stApp,[data-testid=\\\"stAppViewContainer\\\"]')}catch(e){return false}}"
+              "var P=window;if(!ok(P)){var c=window;for(var i=0;i<3&&c.parent&&c.parent!==c;i++){c=c.parent;if(ok(c)){P=c;break}}}"
+              "var s=P.document.createElement('script');s.textContent=" + _xs_json.dumps(_XS_JS) + ";P.document.head.appendChild(s);})();</script>")
+    try:
+        st.html(pagina, unsafe_allow_javascript=True)
+    except Exception:
+        pass
+    try:
+        if hasattr(st, "iframe"):
+            st.iframe(pagina, height=1)
+        else:
+            import streamlit.components.v1 as _xs_comp
+            _xs_comp.html(pagina, height=0)
+    except Exception:
+        pass
+
+
 _XS_CSS = """<style>
-[data-testid="stHeader"],[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"],.st-key-nav_pagine,.st-key-nav_barra,#asst-btn,#asst-pan{display:none !important}
+[data-testid="stHeader"],[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"],[data-testid="stExpandSidebarButton"],.st-key-nav_pagine,.st-key-nav_barra,#asst-btn,#asst-pan,#mu-tab,#mu-pan,#pn-su{display:none !important}
 [data-testid="stMainBlockContainer"],.block-container{max-width:100% !important;padding:6px 8px 10px !important}
 .st-key-xs_pieno{gap:6px !important}
 .xs-titolo{font-weight:800;font-size:1.02rem;line-height:1.25;padding:2px 2px 0;margin:2px 0 10px;word-break:break-word}
@@ -349,16 +411,24 @@ def xs_schermo_pieno():
         if st.session_state.get(k_f) not in nomi:
             visibili = [f["nome"] for f in fogli if not f["nascosto"]]
             st.session_state[k_f] = (visibili or nomi)[0]
-        c1, c2 = st.columns([3, 2], vertical_alignment="bottom", gap="small")
-        sel = c1.selectbox("Foglio", nomi, key=k_f, format_func=lambda n: n + ("  (nascosto)" if next(f for f in fogli if f["nome"] == n)["nascosto"] else ""))
+        st.markdown(f"**📑 Fogli del file ({len(nomi)})** · tocca quello che vuoi vedere")
+        sel = st.pills("Fogli del file", nomi, key=k_f, label_visibility="collapsed",
+                       format_func=lambda n: n + (" (nascosto)" if next(f for f in fogli if f["nome"] == n)["nascosto"] else "")) or st.session_state.get(k_f) or nomi[0]
+        if sel not in nomi:
+            sel = nomi[0]
         salvabile = _xs_salvabile(fonte)
         modi = ["👁️ Guarda", "✏️ Modifica"] if salvabile else ["👁️ Guarda"]
         k_m = f"xs_modo_{chiave}"
         if st.session_state.get(k_m) not in modi:
             st.session_state[k_m] = modi[0]
+        c2, c3, c4 = st.columns([3, 2, 2], vertical_alignment="center", gap="small")
         modo = c2.segmented_control("Modo", modi, key=k_m, label_visibility="collapsed") or modi[0]
+        with c3:
+            st.button("⛶ Tutto schermo", key="xs_intero", width="stretch", help="Toglie le barre del browser (per uscire: indietro del telefono)")
+        with c4:
+            st.button("🔄 In orizzontale", key="xs_gira", width="stretch", help="Tutto schermo con il telefono girato: più colonne insieme")
         foglio = next(f for f in fogli if f["nome"] == sel)
-        altezza = int(st.session_state.get("xs_altezza", 620))
+        altezza = int(st.session_state.get("xs_altezza", 560))
         if modo == "👁️ Guarda":
             st.dataframe(xs_tabella(foglio), width="stretch", height=altezza, key=f"xs_vista_{chiave}")
             st.caption("Scorri con il dito in tutte le direzioni. Per **ingrandire ancora**, tocca la tabella e poi l'icona **⛶** in alto a destra della tabella."
@@ -401,10 +471,46 @@ def xs_schermo_pieno():
                        + (" Dopo il salvataggio i totali si ricalcolano quando apri il file in Excel." if fonte.get("tipo") == "modulo_ore" else ""))
         if foglio["tagliato"]:
             st.info(f"Il foglio è molto grande: qui vedi le prime {XS_MAX_RIGHE} righe e {XS_MAX_COLONNE} colonne. Per il resto scaricalo.")
-        with st.expander("⚙️ Altezza della tabella e scarica"):
+        _xs_con_excel(fonte, nome, dati, chiave)
+        with st.expander("⚙️ Altezza della tabella"):
             st.slider("Altezza della tabella (più alta = più righe insieme)", 300, 1400, altezza, 20, key="xs_altezza")
-            st.download_button("📥 Scarica il file così com'è", dati, file_name=nome or "foglio.xlsx",
-                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch", key="xs_scarica")
+
+
+def _xs_con_excel(fonte, nome, dati, chiave):
+    """Aprire il file con l'app Excel del telefono (o del PC) e rimetterlo nell'app dopo averlo cambiato."""
+    st.markdown("---")
+    st.markdown("##### 📗 Aprilo con l'app Excel")
+    st.download_button("📗 Scarica e apri con Excel", dati, file_name=nome or "foglio.xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch", key="xs_scarica", type="primary")
+    if not _xs_salvabile(fonte):
+        st.caption("Quando il telefono ha scaricato il file, tocca **Apri** nell'avviso (oppure aprilo da **Download**) e scegli **Excel**.")
+        return
+    st.caption("1️⃣ Tocca il pulsante verde: quando il telefono ha scaricato il file, tocca **Apri** nell'avviso (oppure aprilo da **Download**) e scegli **Excel**. "
+               "2️⃣ In Excel guarda e cambia quello che vuoi: lì ci sono tutti i fogli, le formule e i totali. Se Excel dice che il file è «di sola lettura», "
+               "tocca **Salva una copia**. 3️⃣ Torna qui e rimetti il file con il pulsante qui sotto: **sostituisce** quello dell'app (e i totali si vedono subito).")
+    fx = st.file_uploader("📤 Rimetti qui il file salvato da Excel", type=["xlsx", "xlsm"], key=f"xs_rimetti_{chiave}")
+    if fx is not None and st.session_state.get("xs_rimesso") != f"{fx.name}{fx.size}":
+        nuovi = fx.getvalue()
+        try:
+            wb = _xs_apri(nuovi, False, fx.name)
+            if fonte.get("tipo") == "modulo_ore" and "fo_controlla" in globals():
+                fo_controlla(wb)
+        except Exception as e:
+            st.error(str(e) if isinstance(e, XsErrore) or type(e).__name__ == "FoErrore" else f"Non riesco a leggere questo file ({type(e).__name__}).")
+            return
+        try:
+            _xs_salva(fonte, nome, nuovi)
+        except Exception as e:
+            st.error(f"Non sono riuscito a salvarlo ({type(e).__name__}). Riprova fra poco: il file dell'app non è stato cambiato.")
+            return
+        st.session_state["xs_rimesso"] = f"{fx.name}{fx.size}"
+        st.session_state[f"xs_ver_{chiave}"] = st.session_state.get(f"xs_ver_{chiave}", 0) + 1
+        try:
+            xs_leggi.clear()
+        except Exception:
+            pass
+        st.session_state["xs_msg"] = f"✅ File «{fx.name}» rimesso nell'app: ora vedi la versione salvata da Excel."
+        st.rerun()
 
 
 # ---- la pagina Lavoro: se c'è un foglio aperto a schermo pieno si vede SOLO quello
