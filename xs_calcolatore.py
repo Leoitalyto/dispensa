@@ -132,8 +132,8 @@ def main():
     out, finito = [], True
     try:
         xl = _xs_pycel_pronto()(filename=percorso)
-    except Exception:
-        print(json.dumps({"valori": [], "finito": False}))
+    except Exception as e:
+        print(json.dumps({"valori": [], "finito": False, "errore": f"{type(e).__name__}: {e}"[:300]}))
         return
     for foglio, cella in richieste:
         if _xs_tempo.monotonic() > fine:
