@@ -89,15 +89,15 @@ def ad_gratis_openrouter():
 
 
 def ad_modelli_openrouter_auto():
-    """La scelta automatica per OpenRouter: prima «openrouter/free» (sceglie da solo un modello gratuito che legge le immagini), poi quelli trovati nell'elenco aggiornato; se l'elenco non risponde, due nomi di riserva."""
+    """La scelta automatica per OpenRouter: prima NVIDIA Nemotron 3.5 Super VL (gratis, legge le immagini), poi «openrouter/free» (sceglie da solo un modello gratuito che legge le immagini), poi quelli trovati nell'elenco aggiornato; se l'elenco non risponde, due nomi di riserva."""
     trovati = ad_gratis_openrouter()
     if not trovati:
         trovati = ["google/gemma-4-31b-it:free", "nvidia/nemotron-nano-12b-v2-vl:free"]
-    ordine = ["openrouter/free"]
+    ordine = ["nvidia/nemotron-3.5-super-vl:free", "openrouter/free"]
     for m_ in trovati:
         if m_ not in ordine:
             ordine.append(m_)
-    return ordine[:4]
+    return ordine[:5]
 
 
 def _ad_secret(nome):

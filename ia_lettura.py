@@ -43,10 +43,12 @@ IL_FORNITORI = {
              "testo": ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"], "link": "https://console.groq.com/keys",
              "costo": "gratis, con tetti al minuto e al giorno", "dati": "i dati non servono ad addestrare (secondo le condizioni)"},
     "openrouter": {"nome": "OpenRouter (modelli :free)", "base": "https://openrouter.ai/api/v1", "secret": ["OPENROUTER_API_KEY"], "vista_openrouter": True,
-                   "vista": ["openrouter/free"], "testo": ["deepseek/deepseek-chat-v3.1:free", "openrouter/free"], "link": "https://openrouter.ai/keys",
+                   "primi_vista": ["nvidia/nemotron-3.5-super-vl:free"],          # NVIDIA Nemotron 3.5 Super VL (gratis, legge le immagini, 1M di contesto)
+                   "vista": ["nvidia/nemotron-3.5-super-vl:free", "openrouter/free"],
+                   "testo": ["nvidia/nemotron-3.5-lightning:free", "nvidia/nemotron-3.5-super-vl:free", "deepseek/deepseek-chat-v3.1:free", "openrouter/free"], "link": "https://openrouter.ai/keys",
                    "costo": "gratis con i modelli «:free» (circa 50 richieste al giorno)", "dati": "dipende dal modello gratuito: alcuni possono usare i dati"},
     "nvidia": {"nome": "NVIDIA NIM", "base": "https://integrate.api.nvidia.com/v1", "secret": ["NVIDIA_API_KEY"],
-               "pref_vista": [r"gemma-4-31b", r"nemotron.*omni", r"gemma-3-12b", r"llama-4-maverick", r"muse", r"vl", r"vision"], "pref_testo": [r"mistral-large", r"kimi-k\d", r"gemma-4-31b", r"nemotron-3\.5-lightning", r"minimax", r"llama-3\.3-70b", r"gpt-oss-120b"],
+               "pref_vista": [r"nemotron-3\.5-super-vl", r"gemma-4-31b", r"nemotron.*omni", r"gemma-3-12b", r"llama-4-maverick", r"muse", r"vl", r"vision"], "pref_testo": [r"mistral-large", r"kimi-k\d", r"gemma-4-31b", r"nemotron-3\.5-lightning", r"minimax", r"llama-3\.3-70b", r"gpt-oss-120b"],
                "vista": ["meta/llama-4-maverick-17b-128e-instruct", "meta/llama-3.2-90b-vision-instruct", "nvidia/llama-3.1-nemotron-nano-vl-8b-v1"],
                "testo": ["meta/llama-3.3-70b-instruct", "deepseek-ai/deepseek-v3.1"], "link": "https://build.nvidia.com/settings/api-keys",
                "costo": "gratis per prove (circa 40 richieste al minuto), serve il numero di telefono", "dati": "servizio per sviluppatori"},
@@ -387,7 +389,7 @@ def il_modelli(prov, vista=True):
         pref = [m["id"] for m in elenco if m["vista"] and _il_re.search(r"medium|small|large|pixtral", m["id"]) and "latest" in m["id"]]
         scelti += pref[:2]
     if vista and cfg.get("vista_openrouter"):
-        scelti += _il_openrouter_vista_gratis()[:3]
+        scelti += list(cfg.get("primi_vista") or []) + _il_openrouter_vista_gratis()[:3]
     if ids:
         scelti += [m for m in base if m in ids]
         for rx in cfg.get("pref_vista" if vista else "pref_testo") or []:          # dall'elenco VERO del servizio (i nomi cambiano spesso)
