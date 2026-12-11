@@ -141,12 +141,88 @@ def xs_formule(wb):
     return out
 
 
-@st.cache_data(ttl=900, show_spinner=False, max_entries=8)
+_XS_RE_CHIAVE = re.compile(r"^'?(?:\[[^\]]*\])?(.+?)'?!\$?([A-Z]{1,3})\$?(\d+)$")
+
+
+def xs_calcola(dati, nome=""):
+    """Calcola nell'app TUTTE le formule del file (libreria «formulas»), come farebbe Excel.
+    Serve quando il file è stato salvato senza i risultati (per esempio dal Foglio ore): le date, i giorni e i totali altrimenti resterebbero vuoti.
+    Ritorna {(FOGLIO in maiuscolo, "A7"): valore}; {} se la libreria manca o il calcolo non riesce."""
+    try:
+        import formulas
+        import tempfile
+        import os as _xs_os
+        import logging as _xs_log
+        _xs_log.getLogger("formulas").setLevel(_xs_log.ERROR)
+        _xs_log.getLogger("schedula").setLevel(_xs_log.ERROR)
+    except Exception:
+        return {}
+    out = {}
+    est = ".xlsm" if str(nome or "").lower().endswith(".xlsm") else ".xlsx"
+    with tempfile.TemporaryDirectory() as cart:
+        percorso = _xs_os.path.join(cart, "foglio" + est)
+        with open(percorso, "wb") as fh:
+            fh.write(dati)
+        try:
+            import warnings
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                sol = formulas.ExcelModel().loads(percorso).finish().calculate()
+        except Exception:
+            return {}
+    for k, v in sol.items():
+        m = _XS_RE_CHIAVE.match(str(k))
+        if not m:
+            continue
+        try:
+            x = getattr(v, "value", v)
+            while hasattr(x, "__len__") and not isinstance(x, str) and len(x) == 1:
+                x = x[0]
+            if hasattr(x, "__len__") and not isinstance(x, str):
+                continue
+            if hasattr(x, "item"):                                   # numeri di numpy → numeri normali
+                x = x.item()
+        except Exception:
+            continue
+        out[(m.group(1).upper(), m.group(2) + m.group(3))] = x
+    return out
+
+
+def _xs_testo_calcolato(x, formato):
+    """Il risultato di una formula calcolata dall'app, scritto come lo mostrerebbe Excel (date e ore secondo il formato della cella)."""
+    if x is None or x == "":
+        return ""
+    if type(x).__name__ in ("XlError",) or (isinstance(x, str) and x.startswith("#")):
+        return str(x)
+    if isinstance(x, bool):
+        return "VERO" if x else "FALSO"
+    if isinstance(x, (int, float)):
+        try:
+            from openpyxl.styles.numbers import is_date_format, is_timedelta_format
+            from openpyxl.utils.datetime import from_excel
+            f = str(formato or "General")
+            if f != "General" and is_date_format(f):
+                durata = is_timedelta_format(f)
+                v = from_excel(x, timedelta=durata)
+                fl = f.lower()
+                if not durata and not any(ch in fl for ch in "dy") and hasattr(v, "hour"):   # solo l'ora (h:mm)
+                    return f"{v.hour:02d}:{v.minute:02d}"
+                return xs_testo(v)
+        except Exception:
+            pass
+        return xs_testo(round(x, 6) if isinstance(x, float) else x)
+    return str(x)
+
+
+@st.cache_data(ttl=3600, show_spinner="Calcolo le date e i totali del foglio (la prima volta ci vuole qualche secondo)…", max_entries=8)
 def xs_leggi(impronta, _dati, nome=""):
     """Tutti i fogli come tabelle di testo. Ritorna {"fogli": [{nome, nascosto, righe: [[testo]], formule: set((r, c)), n_righe, n_col, tagliato}], "senza_calcoli": bool}."""
     wb_v = _xs_apri(_dati, True, nome)
     wb_f = _xs_apri(_dati, False, nome)
     fogli, senza_calcoli = [], False
+    mancano = any(_xs_formula(c.value) and wb_v[ws.title][c.coordinate].value is None
+                  for ws in wb_f.worksheets for riga in ws.iter_rows() for c in riga)
+    calcolati = xs_calcola(_dati, nome) if mancano else {}
     for ws_v in wb_v.worksheets:
         ws_f = wb_f[ws_v.title]
         n_r = min(ws_f.max_row or 1, XS_MAX_RIGHE)
@@ -160,6 +236,11 @@ def xs_leggi(impronta, _dati, nome=""):
                 if _xs_formula(vf):
                     formule.add((r, c))
                     if vv is None:
+                        cella = ws_f.cell(r, c)
+                        chiave = (ws_v.title.upper(), cella.coordinate)
+                        if chiave in calcolati:
+                            riga.append(_xs_testo_calcolato(calcolati[chiave], cella.number_format))
+                            continue
                         senza_calcoli = True
                 riga.append(xs_testo(vv))
             righe.append(riga)

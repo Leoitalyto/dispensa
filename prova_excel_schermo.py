@@ -49,7 +49,7 @@ v(V("25/12/2026") == datetime(2026, 12, 25) and V("ciao") == "ciao" and V("08:30
 info = g["xs_leggi"]("x1", dati, "prova.xlsx")
 f0 = info["fogli"][0]
 v([f["nome"] for f in info["fogli"]] == ["GENNAIO", "Parametri"] and f0["righe"][1][:3] == ["1", "08:00", "17:00"] and (2, 4) in f0["formule"], "lettura: fogli, celle come testo, celle con formula riconosciute")
-v(info["senza_calcoli"], "file mai aperto in Excel: avviso che i totali si vedono dopo il ricalcolo")
+v(not info["senza_calcoli"], "file mai aperto in Excel: i risultati delle formule li calcola l'app (nessuna cella vuota)")
 df = g["xs_tabella"](f0, extra=True)
 v(list(df.columns[:6]) == ["A", "B", "C", "D", "E", "F"] and df.index[0] == "1" and len(df) == f0["n_righe"] + g["XS_RIGHE_IN_PIU"], "tabella con colonne A, B, C… righe 1, 2, 3… e righe vuote in più per scrivere")
 df2 = df.copy()
@@ -72,5 +72,21 @@ try:
     v(False, "file rotto: errore comprensibile")
 except g["XsErrore"] as e:
     v("Excel" in str(e), "file rotto: errore comprensibile")
+# formule calcolate dall'app quando il file non ha i risultati (salvato senza Excel)
+wc = Workbook()
+w1 = wc.active
+w1.title = "DICEMBRE"
+w1["O1"] = 2026
+w1["A7"] = "=DATE($O$1,12,25)"
+w1["A7"].number_format = "dd/mm/yyyy"
+w1["B7"] = '=CHOOSE(WEEKDAY(A7,2),"lun","mar","mer","gio","ven","sab","dom")'
+w1["E7"], w1["F7"] = time(8, 0), time(17, 30)
+w1["G7"] = "=MOD(F7-E7,1)*24"
+w1["H7"] = "=F7-E7"
+w1["H7"].number_format = "hh:mm"
+bc = io.BytesIO()
+wc.save(bc)
+ic = g["xs_leggi"]("x2", bc.getvalue(), "calc.xlsx")["fogli"][0]["righe"][6]
+v(ic[0] == "25/12/2026" and ic[1] == "ven" and ic[6] == "9,5" and ic[7] == "09:30", "file senza risultati: date, giorni, ore e totali calcolati dall'app come in Excel")
 print(f"\n{ok}/{tot} prove superate")
 sys.exit(0 if ok == tot else 1)
