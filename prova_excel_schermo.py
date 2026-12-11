@@ -8,7 +8,7 @@ from datetime import time, timedelta, datetime
 
 logging.disable(logging.WARNING)
 cart = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__file__))
-g = {"__name__": "xs"}
+g = {"__name__": "xs", "_cartella": cart}
 exec(compile(open(os.path.join(cart, "excel_schermo.py"), encoding="utf-8").read(), "xs", "exec"), g)
 ok = tot = 0
 
