@@ -49,7 +49,7 @@ v(V("25/12/2026") == datetime(2026, 12, 25) and V("ciao") == "ciao" and V("08:30
 info = g["xs_leggi"]("x1", dati, "prova.xlsx")
 f0 = info["fogli"][0]
 v([f["nome"] for f in info["fogli"]] == ["GENNAIO", "Parametri"] and f0["righe"][1][:3] == ["1", "08:00", "17:00"] and (2, 4) in f0["formule"], "lettura: fogli, celle come testo, celle con formula riconosciute")
-v(not info["senza_calcoli"], "file mai aperto in Excel: i risultati delle formule li calcola l'app (nessuna cella vuota)")
+v(info["senza_calcoli"] and "D2" in f0["mancanti"], "file mai aperto in Excel: le celle con formula senza risultato sono annotate")
 df = g["xs_tabella"](f0, extra=True)
 v(list(df.columns[:6]) == ["A", "B", "C", "D", "E", "F"] and df.index[0] == "1" and len(df) == f0["n_righe"] + g["XS_RIGHE_IN_PIU"], "tabella con colonne A, B, C… righe 1, 2, 3… e righe vuote in più per scrivere")
 df2 = df.copy()
@@ -86,7 +86,10 @@ w1["H7"] = "=F7-E7"
 w1["H7"].number_format = "hh:mm"
 bc = io.BytesIO()
 wc.save(bc)
-ic = g["xs_leggi"]("x2", bc.getvalue(), "calc.xlsx")["fogli"][0]["righe"][6]
+fc = g["xs_leggi"]("x2", bc.getvalue(), "calc.xlsx")["fogli"][0]
+fc2, stato = g["_xs_con_risultati"](fc, bc.getvalue(), "calc.xlsx")
+ic = fc2["righe"][6]
+v(stato == "calcolati", "tutte le formule del foglio calcolate (nessuna cella vuota)")
 v(ic[0] == "25/12/2026" and ic[1] == "ven" and ic[6] == "9,5" and ic[7] == "09:30", "file senza risultati: date, giorni, ore e totali calcolati dall'app come in Excel")
 print(f"\n{ok}/{tot} prove superate")
 sys.exit(0 if ok == tot else 1)
