@@ -141,51 +141,90 @@ def xs_formule(wb):
     return out
 
 
-_XS_RE_CHIAVE = re.compile(r"^'?(?:\[[^\]]*\])?(.+?)'?!\$?([A-Z]{1,3})\$?(\d+)$")
+XS_CALCOLO_SECONDI = 25                 # oltre questo tempo il calcolo si ferma e il resto delle celle resta vuoto (la pagina non deve mai restare bloccata)
+XS_CALCOLO_MAX_CELLE = 8000             # fogli con più formule di così non si calcolano (memoria del server)
 
 
-def xs_calcola(dati, nome=""):
-    """Calcola nell'app TUTTE le formule del file (libreria «formulas»), come farebbe Excel.
-    Serve quando il file è stato salvato senza i risultati (per esempio dal Foglio ore): le date, i giorni e i totali altrimenti resterebbero vuoti.
-    Ritorna {(FOGLIO in maiuscolo, "A7"): valore}; {} se la libreria manca o il calcolo non riesce."""
+def _xs_pycel_pronto():
+    """La libreria «pycel» (calcola le formule di Excel cella per cella). WEEKDAY con il secondo argomento (2 = lunedì primo giorno) va aggiunto."""
+    import pycel.lib.date_time as _xs_pdt
+    if not getattr(_xs_pdt, "_xs_weekday_ok", False):
+        _base = _xs_pdt.weekday
+
+        def _weekday(serial_number, return_type=1):
+            r = _base(serial_number)
+            if not isinstance(r, int):
+                return r
+            if return_type in (2, 11):
+                return (r + 5) % 7 + 1
+            if return_type == 3:
+                return (r + 5) % 7
+            if return_type in (12, 13, 14, 15, 16, 17):
+                return (r - (return_type - 10)) % 7 + 1
+            return r
+        _xs_pdt.weekday = _weekday
+        try:
+            import pycel.excellib as _xs_pel
+            if hasattr(_xs_pel, "weekday"):
+                _xs_pel.weekday = _weekday
+        except Exception:
+            pass
+        _xs_pdt._xs_weekday_ok = True
+    from pycel import ExcelCompiler
+    return ExcelCompiler
+
+
+@st.cache_data(ttl=3600, max_entries=24, show_spinner="Calcolo le date e i totali di questo foglio…")
+def xs_calcola_foglio(impronta, _dati, nome, foglio, celle):
+    """Calcola nell'app le formule di UN foglio che nel file non hanno il risultato (file salvato senza Excel, per esempio dal Foglio ore).
+    celle = tupla di coordinate («A7», …). Ritorna ({coordinata: valore}, finito: bool). Si ferma dopo XS_CALCOLO_SECONDI: la pagina non resta mai bloccata."""
+    if not celle or len(celle) > XS_CALCOLO_MAX_CELLE:
+        return {}, False
+    import logging as _xs_log
+    import warnings as _xs_avvisi
+    import time as _xs_tempo                                          # alias: «time» è un nome di tutta l'app
+    for n_ in ("pycel", "pycel.excelcompiler", "pycel.excelformula"):
+        _xs_log.getLogger(n_).setLevel(_xs_log.CRITICAL)
     try:
-        import formulas
-        import tempfile
-        import os as _xs_os
-        import logging as _xs_log
-        _xs_log.getLogger("formulas").setLevel(_xs_log.ERROR)
-        _xs_log.getLogger("schedula").setLevel(_xs_log.ERROR)
+        Compilatore = _xs_pycel_pronto()
     except Exception:
-        return {}
-    out = {}
-    est = ".xlsm" if str(nome or "").lower().endswith(".xlsm") else ".xlsx"
-    with tempfile.TemporaryDirectory() as cart:
-        percorso = _xs_os.path.join(cart, "foglio" + est)
+        return {}, False
+    import os as _xs_os
+    import tempfile as _xs_tmp
+    cart = _xs_tmp.mkdtemp(prefix="xs_")
+    percorso = _xs_os.path.join(cart, "foglio" + (".xlsm" if str(nome or "").lower().endswith(".xlsm") else ".xlsx"))
+    try:
         with open(percorso, "wb") as fh:
-            fh.write(dati)
+            fh.write(_dati)
+        with _xs_avvisi.catch_warnings():
+            _xs_avvisi.simplefilter("ignore")
+            xl = Compilatore(filename=percorso)                      # dal file: ore e date arrivano come numeri, come in Excel
+    except Exception:
+        return {}, False
+    finally:
         try:
-            import warnings
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                sol = formulas.ExcelModel().loads(percorso).finish().calculate()
+            import shutil as _xs_sh
+            _xs_sh.rmtree(cart, ignore_errors=True)
         except Exception:
-            return {}
-    for k, v in sol.items():
-        m = _XS_RE_CHIAVE.match(str(k))
-        if not m:
-            continue
+            pass
+    fine = _xs_tempo.monotonic() + XS_CALCOLO_SECONDI
+    out, finito = {}, True
+    for coord in celle:
+        if _xs_tempo.monotonic() > fine:
+            finito = False
+            break
         try:
-            x = getattr(v, "value", v)
-            while hasattr(x, "__len__") and not isinstance(x, str) and len(x) == 1:
-                x = x[0]
-            if hasattr(x, "__len__") and not isinstance(x, str):
-                continue
-            if hasattr(x, "item"):                                   # numeri di numpy → numeri normali
+            with _xs_avvisi.catch_warnings():
+                _xs_avvisi.simplefilter("ignore")
+                x = xl.evaluate(f"'{foglio}'!{coord}" if " " in foglio else f"{foglio}!{coord}")
+            if hasattr(x, "item"):
                 x = x.item()
+            if isinstance(x, (tuple, list)):
+                continue
+            out[coord] = x
         except Exception:
             continue
-        out[(m.group(1).upper(), m.group(2) + m.group(3))] = x
-    return out
+    return out, finito
 
 
 def _xs_testo_calcolato(x, formato):
@@ -214,20 +253,17 @@ def _xs_testo_calcolato(x, formato):
     return str(x)
 
 
-@st.cache_data(ttl=3600, show_spinner="Calcolo le date e i totali del foglio (la prima volta ci vuole qualche secondo)…", max_entries=8)
+@st.cache_data(ttl=3600, show_spinner=False, max_entries=8)
 def xs_leggi(impronta, _dati, nome=""):
     """Tutti i fogli come tabelle di testo. Ritorna {"fogli": [{nome, nascosto, righe: [[testo]], formule: set((r, c)), n_righe, n_col, tagliato}], "senza_calcoli": bool}."""
     wb_v = _xs_apri(_dati, True, nome)
     wb_f = _xs_apri(_dati, False, nome)
     fogli, senza_calcoli = [], False
-    mancano = any(_xs_formula(c.value) and wb_v[ws.title][c.coordinate].value is None
-                  for ws in wb_f.worksheets for riga in ws.iter_rows() for c in riga)
-    calcolati = xs_calcola(_dati, nome) if mancano else {}
     for ws_v in wb_v.worksheets:
         ws_f = wb_f[ws_v.title]
         n_r = min(ws_f.max_row or 1, XS_MAX_RIGHE)
         n_c = min(ws_f.max_column or 1, XS_MAX_COLONNE)
-        righe, formule = [], set()
+        righe, formule, mancanti = [], set(), {}
         for r in range(1, n_r + 1):
             riga = []
             for c in range(1, n_c + 1):
@@ -237,16 +273,13 @@ def xs_leggi(impronta, _dati, nome=""):
                     formule.add((r, c))
                     if vv is None:
                         cella = ws_f.cell(r, c)
-                        chiave = (ws_v.title.upper(), cella.coordinate)
-                        if chiave in calcolati:
-                            riga.append(_xs_testo_calcolato(calcolati[chiave], cella.number_format))
-                            continue
+                        mancanti[cella.coordinate] = ((r, c), cella.number_format)
                         senza_calcoli = True
                 riga.append(xs_testo(vv))
             righe.append(riga)
         fogli.append({"nome": ws_v.title, "nascosto": ws_v.sheet_state != "visible", "righe": righe, "formule": formule,
                       "n_righe": n_r, "n_col": n_c, "tagliato": (ws_f.max_row or 0) > XS_MAX_RIGHE or (ws_f.max_column or 0) > XS_MAX_COLONNE,
-                      "protetto": bool(ws_f.protection.sheet)})
+                      "protetto": bool(ws_f.protection.sheet), "mancanti": mancanti})
     return {"fogli": fogli, "senza_calcoli": senza_calcoli}
 
 
@@ -298,6 +331,23 @@ def xs_lettera(n):
         n, r = divmod(n - 1, 26)
         s = chr(65 + r) + s
     return s
+
+
+def _xs_con_risultati(foglio, dati, nome):
+    """Il foglio con i risultati delle formule che nel file mancano, calcolati dall'app. Ritorna (foglio, stato): ok | calcolati | parziale."""
+    mancanti = foglio.get("mancanti") or {}
+    if not mancanti:
+        return foglio, "ok"
+    try:
+        valori, finito = xs_calcola_foglio(hashlib.md5(dati).hexdigest(), dati, nome, foglio["nome"], tuple(mancanti))
+    except Exception:
+        valori, finito = {}, False
+    righe = [list(r) for r in foglio["righe"]]
+    for coord, ((r, c), formato) in mancanti.items():
+        if coord in valori:
+            righe[r - 1][c - 1] = _xs_testo_calcolato(valori[coord], formato)
+    tutti = finito and len(valori) == len(mancanti)
+    return dict(foglio, righe=righe), ("calcolati" if tutti else "parziale")
 
 
 def xs_tabella(foglio, extra=False):
@@ -509,11 +559,13 @@ def xs_schermo_pieno():
         with c4:
             st.button("🔄 In orizzontale", key="xs_gira", width="stretch", help="Tutto schermo con il telefono girato: più colonne insieme")
         foglio = next(f for f in fogli if f["nome"] == sel)
+        foglio, stato_calcolo = _xs_con_risultati(foglio, dati, nome)
         altezza = int(st.session_state.get("xs_altezza", 560))
         if modo == "👁️ Guarda":
             st.dataframe(xs_tabella(foglio), width="stretch", height=altezza, key=f"xs_vista_{chiave}")
             st.caption("Scorri con il dito in tutte le direzioni. Per **ingrandire ancora**, tocca la tabella e poi l'icona **⛶** in alto a destra della tabella."
-                       + (" Le celle con i totali sono vuote finché il file non viene aperto e salvato in Excel (lì si ricalcolano)." if info["senza_calcoli"] else ""))
+                       + {"ok": "", "calcolati": " Date e totali li ha calcolati l'app (il file non li conteneva).",
+                          "parziale": " Alcune celle con formula sono vuote: l'app non è riuscita a calcolarle tutte. In Excel si vedono tutte (pulsante «📗 Scarica e apri con Excel» qui sotto)."}[stato_calcolo])
         else:
             ver = st.session_state.get(f"xs_ver_{chiave}", 0)
             base = xs_tabella(foglio, extra=True)
