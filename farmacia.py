@@ -172,11 +172,24 @@ def _fa_dialogo(pid, med_id=None):
     """Apre il modulo del medicinale in una pagina intera, non in una finestra: se il telefono sospende il browser
     mentre si scatta la foto, la pagina resta lì e la foto non si perde."""
     st.session_state["fa_modulo_med"] = {"pid": pid, "med_id": med_id}
+    _fa_form_riapri()
     st.rerun()
+
+
+def _fa_form_riapri():
+    """Dimentica un «✖ Chiudi» toccato prima sul modulo del medicinale (chiudi_ovunque.py lo nasconderebbe ancora)."""
+    chiusi = dict(st.session_state.get("_co_chiusi") or {})
+    if chiusi.pop("fa_form_med", None) is not None:
+        st.session_state["_co_chiusi"] = chiusi
 
 
 def _fa_modulo_medicinale(pid, med_id=None):
     _fa_ctx("farmacia:medicinale")
+    if "fa_form_med" in (st.session_state.get("_co_chiusi") or {}):
+        # «✖ Chiudi» accanto a Salva nascondeva solo i campi e lasciava la pagina a metà (12/12/2026): ora chiude tutto il modulo e torna ai medicinali
+        _fa_form_riapri()
+        st.session_state.pop("fa_modulo_med", None)
+        st.rerun()
     _fa_assicura_fotocamera()
     if st.button("← Annulla e torna ai medicinali", key="fa_modulo_annulla"):
         st.session_state.pop("fa_modulo_med", None)
