@@ -14,7 +14,7 @@ FORME_MED = ["compresse", "capsule", "gocce", "sciroppo", "fiale", "bustine", "c
 UNITA_MED = ["pz", "ml", "g", "dosi"]
 # Che cos'è: oltre ai farmaci anche integratori, prodotti erboristici, dispositivi medici, omeopatici e preparati galenici
 CATEGORIE_MED = {"Farmaco": "💊", "Integratore": "🍊", "Prodotto erboristico": "🌿", "Dispositivo medico": "🩹",
-                 "Omeopatico": "💧", "Preparato galenico": "⚗️"}
+                 "Omeopatico": "💧", "Preparato galenico": "⚗️", "Altro": "📦"}
 FORME_PER_CATEGORIA = {
     "Integratore": ["compresse", "capsule", "bustine", "gocce", "sciroppo", "polvere", "fiale", "gomme", "altro"],
     "Prodotto erboristico": ["tisana", "tintura madre", "capsule", "compresse", "gocce", "olio", "polvere", "altro"],
@@ -42,7 +42,38 @@ CAMPI_CATEGORIA = {                                  # le scritte del modulo cam
                            "dosaggio": "Concentrazione (es. 2%)", "scadenza": "Da usare entro",
                            "guida": "I preparati galenici non hanno il codice a barre: la farmacia scrive sull'etichetta la data di preparazione e il «da usare entro». "
                                     "Fotografa l'etichetta e leggo la data."},
+    "Altro": {"nome": "Nome del prodotto *", "marca": "Marca", "principio": "Che cos'è o a cosa serve", "dosaggio": "Contenuto o dose",
+              "scadenza": "Data di scadenza (se c'è)", "guida": ""},
 }
+# A cosa serve in casa: terapia regolare (si tiene il conto e si avvisa prima che finisca, con la bozza per il medico) oppure solo all'occorrenza (solo l'avviso di scadenza)
+USI_MED = {"regolare": "🔁 Lo prendo regolarmente (terapia con una dose fissa)", "occorrenza": "🧰 Lo tengo in casa per sicurezza: solo all'occorrenza"}
+AVVISO_SCAD_MED = [0, 90, 60, 45, 30, 14, 7]                # 0 = solo gli avvisi di sempre (60, 30, 14, 7, 1 giorno, il giorno stesso)
+
+
+def _fa_msg_uso(rec):
+    """Dopo il salvataggio: cosa succederà con gli avvisi (per la terapia regolare anche fino a quando basta)."""
+    if rec.get("uso") != "regolare":
+        return " Ti avviso solo prima della scadenza."
+    try:
+        f = _fa_dati()
+        rec = next((x for x in f.get("medicinali", []) if x.get("id") and x.get("id") == rec.get("id")), rec)
+        r = scorta_calcola(rec, f.get("terapie", []), rec.get("profilo", "p0"), oggi())
+    except Exception:
+        return ""
+    if r.get("fino_al"):
+        return (f" Basta fino al {r['fino_al'].strftime('%d/%m/%Y')}: ti avviso {r['preavviso']} giorni prima e lo metto nella bozza per il medico "
+                "(Salute → 💊 Scorte e rinnovo ricette).")
+    if r.get("stato") in ("senza_terapia", "dose_non_capita", "nessun_consumo"):
+        return " Per sapere quando finisce mi serve quante ne prendi al giorno: scrivilo nel modulo oppure crea la terapia."
+    return ""
+
+
+def _fa_uso_di(m):
+    """L'uso salvato; per i medicinali di prima: «regolare» se se ne teneva già il conto, altrimenti «occorrenza»."""
+    if m.get("uso") in USI_MED:
+        return m["uso"]
+    return "regolare" if (m.get("scorta") or {}).get("attiva") else "occorrenza"
+
 FILTRI_MED = {"tutti": "Tutti", "scaduti": "Scaduti", "1mese": "Entro 1 mese",
               "2mesi": "Entro 2 mesi", "ok": "Non in scadenza"}
 
@@ -206,6 +237,15 @@ def _fa_modulo_medicinale(pid, med_id=None):
             st.image(base64.b64decode(foto_nuova.split(",", 1)[1]))
             st.caption("✅ Foto pronta: sarà salvata con il medicinale.")
     scelta_arch = _fa_scegli_da_archivio(f, ck)
+    st.markdown("**🔔 Come lo usi?** (decide quali avvisi ricevi)")
+    uso = st.radio("Uso", list(USI_MED), index=list(USI_MED).index(_fa_uso_di(m)), format_func=lambda u: USI_MED[u], label_visibility="collapsed",
+                   key=f"fa_uso_{med_id or 'nuovo'}")
+    sc0 = m.get("scorta") or {}
+    if uso == "regolare":
+        st.caption("Ti avviso **prima della scadenza** e anche **prima che finisca**, in base a quanti ne prendi. Quando sta per finire lo trovi già nella "
+                   "**bozza di richiesta al medico** (Salute → 💊 Scorte e rinnovo ricette): la rileggi e la mandi tu, l'app non invia niente da sola.")
+    else:
+        st.caption("Ti avviso **solo prima della scadenza**: non tengo il conto delle dosi.")
     with st.form("fa_form_med"):
         togli_foto = st.checkbox("Rimuovi la foto attuale") if m.get("foto") else False
         nome = st.text_input(cfg["nome"], value=m.get("nome", ""))
@@ -224,6 +264,23 @@ def _fa_modulo_medicinale(pid, med_id=None):
                                  format="DD/MM/YYYY", min_value=date(2000, 1, 1), max_value=date(2100, 12, 31))
         per = st.selectbox("Per chi è", list(nomi), format_func=lambda i: nomi[i],
                            index=_fa_idx(list(nomi), m.get("profilo", pid)))
+        av_scad = st.selectbox("⏳ Primo avviso di scadenza", AVVISO_SCAD_MED, index=_fa_idx(AVVISO_SCAD_MED, int(m.get("avviso_scadenza") or 0)),
+                               format_func=lambda g: "Come sempre (60, 30, 14, 7 giorni, 1 giorno e il giorno stesso)" if not g else f"Anche {g} giorni prima, oltre agli avvisi di sempre")
+        dose_g, pre_scorta, avvio_sc, freq0 = None, 7, None, None
+        if uso == "regolare":
+            st.markdown("**🔁 Terapia regolare**")
+            freq0 = sc0.get("frequenza") if "scorta_freq_valida" in globals() and scorta_freq_valida(sc0.get("frequenza")) else None
+            if freq0:
+                st.caption(f"Si prende a intervalli ({scorta_descrivi_freq(freq0)}): per cambiarlo usa Salute → 💊 Scorte e rinnovo ricette → ⚙️ Cambia.")
+            else:
+                pg0 = sc0.get("per_giorno")
+                dose_g = st.number_input("Quante ne prendi al giorno (nella stessa unità della quantità; 0 = lo leggo dalla terapia)", min_value=0.0, step=0.5,
+                                         value=float(pg0) if isinstance(pg0, (int, float)) and pg0 > 0 else 0.0)
+                st.caption("Esempio: scatola da 30 pastiglie, 2 al giorno → bastano 15 giorni.")
+            avvio_sc = st.date_input("Da quando conti la quantità scritta sopra", value=_fa_data(sc0.get("avvio")) or oggi(), format="DD/MM/YYYY",
+                                     min_value=date(2000, 1, 1), max_value=date(2100, 12, 31))
+            prev = list(globals().get("SCORTA_PREAVVISI", [3, 5, 7, 10, 14]))
+            pre_scorta = st.selectbox("Avvisami prima che finisca", prev, index=_fa_idx(prev, int(sc0.get("preavviso") or 7)), format_func=lambda g: f"{g} giorni prima")
         note = st.text_area("Note personali", value=m.get("note", ""))
         inviato = st.form_submit_button("Salva", type="primary")
     if inviato:
@@ -269,6 +326,29 @@ def _fa_modulo_medicinale(pid, med_id=None):
                "acquisto": acquisto.isoformat() if acquisto else None, "profilo": per, "note": note.strip()}
         if preparato:
             rec["preparato"] = preparato.isoformat()
+        rec["uso"], rec["avviso_scadenza"] = uso, int(av_scad or 0)
+        if med_id:
+            rec["id"] = med_id
+        if uso == "regolare" and avvio_sc:
+            sc_nuova = {"attiva": True, "avvio": avvio_sc.isoformat(), "pastiglie": float(quantita), "preavviso": int(pre_scorta)}
+            if not freq0:
+                sc_nuova["per_giorno"] = float(dose_g) if dose_g else None
+        else:
+            sc_nuova = {"attiva": False}
+
+        def _scorta_nel_rec(x):
+            """Unisce la scorta senza perdere storico, frequenza e ricetta chiesta; se cambia il punto di partenza il conto riparte."""
+            sc_ = x.setdefault("scorta", {})
+            cambiata = (sc_.get("avvio"), sc_.get("pastiglie")) != (sc_nuova.get("avvio"), sc_nuova.get("pastiglie"))
+            if sc_nuova.get("attiva") and cambiata:
+                sc_["rinnovo_richiesto"] = ""
+                sc_.setdefault("storico", []).append({"quando": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                                                      "testo": f"Dal modulo: {float(quantita):g} dal {avvio_sc.strftime('%d/%m/%Y')}"})
+                sc_["storico"] = sc_["storico"][-30:]
+            if sc_nuova.get("attiva") or sc_:
+                sc_.update(sc_nuova)
+            if not sc_:
+                x.pop("scorta", None)
         for k_cod in ("aic", "gtin", "ean", "lotto"):                      # codici letti dalla scatola (servono a riconoscerla la prossima volta)
             v_cod = pref_scan.get(k_cod) or m.get(k_cod)
             if v_cod:
@@ -280,8 +360,10 @@ def _fa_modulo_medicinale(pid, med_id=None):
                 for x in f["medicinali"]:
                     if x["id"] == med_id:
                         x.update(rec)
+                        _scorta_nel_rec(x)
             else:
                 rec["id"] = uuid.uuid4().hex[:10]
+                _scorta_nel_rec(rec)
                 f["medicinali"].append(rec)
             if nuova_voce:                                   # la foto nuova entra nell'archivio, per le prossime volte
                 arch = f.setdefault("archivio_foto", [])
@@ -298,7 +380,7 @@ def _fa_modulo_medicinale(pid, med_id=None):
         st.session_state.pop("fa_arch_scelta_" + ck, None)
         trovate = _fa_conflitti(f, per, rec)
         st.session_state["fa_msg"] = ("⚠️ Medicinale salvato, ma attenzione: contiene «" + "», «".join(trovate) +
-                                      "», segnato come allergia di questo profilo." if trovate else "✅ Medicinale salvato.")
+                                      "», segnato come allergia di questo profilo." if trovate else "✅ Medicinale salvato." + _fa_msg_uso(rec))
         st.session_state.pop("fa_modulo_med", None)
         st.rerun()
 
@@ -390,6 +472,20 @@ def _fa_card(m, data_oggi, conflitti=()):
     if m.get("scadenza"):
         scad += f" · {data_it(m['scadenza'])}"
     extra = ""
+    if m.get("uso") in USI_MED or (m.get("scorta") or {}).get("attiva"):
+        if _fa_uso_di(m) == "regolare":
+            riga_uso = "🔁 Terapia regolare"
+            try:
+                f_ = _fa_dati()
+                r_ = scorta_calcola(m, f_.get("terapie", []), m.get("profilo", "p0"), data_oggi)
+                if r_.get("fino_al"):
+                    riga_uso += (f" · finito {scorta_giorni_it(r_['giorni'])}" if r_["stato"] == "finito"
+                                 else f" · basta fino al {r_['fino_al'].strftime('%d/%m/%Y')} ({scorta_giorni_it(r_['giorni'])})")
+            except Exception:
+                pass
+        else:
+            riga_uso = "🧰 All'occorrenza: solo avviso di scadenza"
+        extra += f"<div class='riga'>{e(riga_uso)}</div>"
     if m.get("acquisto"):
         extra += f"<div class='riga'>🛍️ Acquistato il {data_it(m['acquisto'])}</div>"
     if m.get("note"):
