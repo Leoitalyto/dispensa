@@ -250,15 +250,7 @@ def _fa_modulo_medicinale(pid, med_id=None):
             st.image(base64.b64decode(foto_nuova.split(",", 1)[1]))
             st.caption("✅ Foto pronta: sarà salvata con il medicinale.")
     scelta_arch = _fa_scegli_da_archivio(f, ck)
-    st.markdown("**🔔 Come lo usi?** (decide quali avvisi ricevi)")
-    uso = st.radio("Uso", list(USI_MED), index=list(USI_MED).index(_fa_uso_di(m)), format_func=lambda u: USI_MED[u], label_visibility="collapsed",
-                   key=f"fa_uso_{med_id or 'nuovo'}")
     sc0 = m.get("scorta") or {}
-    if uso == "regolare":
-        st.caption("Ti avviso **prima della scadenza** e anche **prima che finisca**, in base a quanti ne prendi. Quando sta per finire lo trovi già nella "
-                   "**bozza di richiesta al medico** (Salute → 💊 Scorte e rinnovo ricette): la rileggi e la mandi tu, l'app non invia niente da sola.")
-    else:
-        st.caption("Ti avviso **solo prima della scadenza**: non tengo il conto delle dosi.")
     with st.form("fa_form_med"):
         togli_foto = st.checkbox("Rimuovi la foto attuale") if m.get("foto") else False
         nome = st.text_input(cfg["nome"], value=m.get("nome", ""))
@@ -279,9 +271,16 @@ def _fa_modulo_medicinale(pid, med_id=None):
                            index=_fa_idx(list(nomi), m.get("profilo", pid)))
         av_scad = st.selectbox("⏳ Primo avviso di scadenza", AVVISO_SCAD_MED, index=_fa_idx(AVVISO_SCAD_MED, int(m.get("avviso_scadenza") or 0)),
                                format_func=lambda g: "Come sempre (60, 30, 14, 7 giorni, 1 giorno e il giorno stesso)" if not g else f"Anche {g} giorni prima, oltre agli avvisi di sempre")
+        # «Come lo usi?» sta DENTRO il modulo, accanto a «Per chi è» (12/12/2026: sopra il modulo Leo non lo trovava). I campi della terapia si vedono sempre:
+        # in un modulo Streamlit non si ridisegna niente finché non si tocca Salva, quindi non possono comparire solo dopo la scelta.
+        st.markdown("**🔔 Come lo usi?** (decide quali avvisi ricevi)")
+        uso = st.radio("Uso", list(USI_MED), index=list(USI_MED).index(_fa_uso_di(m)), format_func=lambda u: USI_MED[u], label_visibility="collapsed",
+                       key=f"fa_uso_{med_id or 'nuovo'}")
+        st.caption("🧰 All'occorrenza: ti avviso solo prima della scadenza. 🔁 Regolarmente: ti avviso anche prima che finisca e, quando sta per finire, lo trovi già nella "
+                   "bozza di richiesta al medico (Salute → 💊 Scorte e rinnovo ricette): la rileggi e la mandi tu.")
         dose_g, pre_scorta, avvio_sc, freq0 = None, 7, None, None
-        if uso == "regolare":
-            st.markdown("**🔁 Terapia regolare**")
+        with st.container(border=True):
+            st.markdown("**🔁 Se lo prendi regolarmente** (questi campi contano solo con «Lo prendo regolarmente»)")
             freq0 = sc0.get("frequenza") if "scorta_freq_valida" in globals() and scorta_freq_valida(sc0.get("frequenza")) else None
             if freq0:
                 st.caption(f"Si prende a intervalli ({scorta_descrivi_freq(freq0)}): per cambiarlo usa Salute → 💊 Scorte e rinnovo ricette → ⚙️ Cambia.")
