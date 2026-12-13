@@ -397,6 +397,7 @@ Ogni riquadro ha in alto il **nome** e una riga che dice **a cosa serve**.""",
 - 🔵 **Aspetto e telefono**: testi più grandi, radio di sottofondo, freccia «torna su», libera spazio sul telefono.
 - 🩺 **Controllo tecnico** (grigio, solo amministratore): verifica che l'app funzioni.
 - 🔴 **Utilità PDF**: i servizi più usati per creare, unire, comprimere, modificare e firmare i PDF.
+- ⭐ **App preferite** (arancione): i tuoi siti e servizi online preferiti, ognuno con una breve descrizione. Li aggiungi, modifichi e togli tu; si aprono **sempre in italiano** (se il sito non ha la versione italiana, passa da Google Traduttore; c'è anche il pulsante «🌐 Originale»).
 - 🟣 **Utilità musicali** (l'ultimo riquadro): Velocity Music e Wimbi, **una accanto all'altra**, per ascoltare musica gratis.
 
 Regola semplice: **i riquadri sotto la striscia blu lavorano sui dati dell'app; quelli sotto la striscia viola portano a servizi esterni** e non ricevono nulla dai tuoi dati.""",
