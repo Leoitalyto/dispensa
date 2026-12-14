@@ -559,15 +559,19 @@ def _scm_scheda(livello, titolo, testo):
     st.markdown(f"<div class='scm-c scm-{livello}'><b>{_scm_e(titolo)}</b><br><span class='scm-t'>{_scm_e(testo)}</span></div>", unsafe_allow_html=True)
 
 
-def _scm_consenso(pid, p):
-    """La stessa spunta della «Scheda per il medico»: per questa persona si possono mandare i dati clinici (senza nome) all'intelligenza artificiale."""
-    sp = p.get("sp") or {}
-    c = st.checkbox("Per questa persona consento l'invio dei dati clinici all'intelligenza artificiale (senza nome, codice fiscale, telefoni, email e indirizzi)",
-                    value=bool(sp.get("ai_consenso")), key=f"scm_cons_{pid}")
-    if c != bool(sp.get("ai_consenso")) and "_sp_salva_profilo" in globals():
-        _sp_salva_profilo(pid, lambda pr, c_=c: pr.__setitem__("sp", dict(pr.get("sp") or {}, ai_consenso=bool(c_))), "Salute: consenso all'intelligenza artificiale")
-        st.rerun()
-    return c
+def _scm_consenso(pid, p, dove):
+    """La stessa spunta della «Scheda per il medico»: per questa persona si possono mandare i dati clinici (senza nome) all'intelligenza artificiale.
+    Compare in tre schede: ognuna ha la sua chiave (due uguali = errore StreamlitDuplicateElementKey, 14/12/2026) e tutte leggono il valore salvato."""
+    k = f"scm_cons_{dove}_{pid}"
+    salvato = bool((p.get("sp") or {}).get("ai_consenso"))
+    st.session_state[k] = salvato
+
+    def _cambia():
+        c_ = bool(st.session_state.get(k))
+        if "_sp_salva_profilo" in globals():
+            _sp_salva_profilo(pid, lambda pr: pr.__setitem__("sp", dict(pr.get("sp") or {}, ai_consenso=c_)), "Salute: consenso all'intelligenza artificiale")
+    return st.checkbox("Per questa persona consento l'invio dei dati clinici all'intelligenza artificiale (senza nome, codice fiscale, telefoni, email e indirizzi)",
+                       key=k, on_change=_cambia)
 
 
 def _scm_tab_storia(f, p, pid):
@@ -596,7 +600,7 @@ def _scm_tab_storia(f, p, pid):
         if not scm_ia_attiva():
             st.info("Non è attiva: nei Secrets dell'app manca una chiave di intelligenza artificiale. I consigli qui sopra funzionano anche senza.")
             return
-        if not _scm_consenso(pid, p):
+        if not _scm_consenso(pid, p, "storia"):
             return
         sp = p.get("sp") or {}
         salvato = sp.get("consigli_ai") or {}
@@ -665,7 +669,7 @@ def _scm_tab_immagini(f, p, pid):
     if (mime or "").startswith("image/"):
         st.image(dati, width=320)
     st.caption("⚠️ Se sull'immagine sono stampati nome, data di nascita o codice fiscale, vengono letti anche quelli: ritaglia la foto se non vuoi mandarli.")
-    if not _scm_consenso(pid, p):
+    if not _scm_consenso(pid, p, "referti"):
         return
     if st.button("🔎 Spiegami questo documento", key=f"scm_img_go_{pid}", type="primary", width="stretch"):
         with st.spinner("Guardo il documento… (anche un minuto)"):
@@ -802,7 +806,7 @@ def _scm_tab_chiedi(f, p, pid):
         st.info("Non è attiva: nei Secrets dell'app manca una chiave di intelligenza artificiale.")
     else:
         dom = st.text_area("La domanda", key=f"scm_dom_{pid}", height=90)
-        usa = _scm_consenso(pid, p)
+        usa = _scm_consenso(pid, p, "chiedi")
         if st.button("💬 Chiedi", key=f"scm_dom_go_{pid}", type="primary", width="stretch", disabled=not dom.strip()):
             ctx = scm_contesto_anonimo(f, pid) if usa else "(La famiglia non ha dato il consenso a usare i dati della persona: rispondi in generale.)"
             with st.spinner("Ci penso…"):

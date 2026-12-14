@@ -98,4 +98,22 @@ if bt:
     v(len(at.tabs) == 4, f"quattro schede: {[t.label for t in at.tabs]}")
     v("LingSante" in testo, "la spiegazione di LingSante c'è")
     v(any(b.label == "← Torna a Salute" for b in at.button), "si torna a Salute")
+# ---- 3) con l'intelligenza artificiale «accesa»: la spunta del consenso compare in tre schede (prima: StreamlitDuplicateElementKey, 14/12/2026)
+CODICE2 = CODICE.replace("m = st.session_state", "g['scm_ia_attiva'] = lambda: True\nm = st.session_state")
+at = AppTest.from_string(CODICE2, default_timeout=250); at.secrets["admin_password"] = "x"
+at.session_state["sp_modulo"] = {"vista": "consigli", "pid": "p0"}; at.run()
+v(not at.exception, "con l'IA attiva la pagina si apre (nessuna chiave doppia) " + str([str(e.value)[:300] for e in at.exception]))
+cons = [c for c in at.checkbox if c.label.startswith("Per questa persona consento")]
+v(len(cons) == 2, f"la spunta del consenso c'è in Storia e in Chiedi (in Referti dopo aver scelto un file): {len(cons)}")
+if cons:
+    cons[0].check().run()
+    v(not at.exception, "spunto il consenso senza errori " + str([str(e.value)[:300] for e in at.exception]))
+    cons = [c for c in at.checkbox if c.label.startswith("Per questa persona consento")]
+    salvato = json.load(open("/tmp/integ_scm/dati/dispense/admin.json"))["farmacia"]["profili"][0].get("sp", {}).get("ai_consenso")
+    v(salvato is True and all(c.value for c in cons), f"consenso salvato e uguale nelle tre schede: {salvato}, {[c.value for c in cons]}")
+    at.run()
+    v(all(c.value for c in at.checkbox if c.label.startswith("Per questa persona consento")), "resta spuntato dopo un altro giro (niente altalena)")
+    [c for c in at.checkbox if c.label.startswith("Per questa persona consento")][-1].uncheck().run()
+    salvato = json.load(open("/tmp/integ_scm/dati/dispense/admin.json"))["farmacia"]["profili"][0].get("sp", {}).get("ai_consenso")
+    v(salvato is False and not any(c.value for c in at.checkbox if c.label.startswith("Per questa persona consento")), "tolto da un'altra scheda: tolto ovunque")
 print(f"\n{ok}/{tot} prove superate")
