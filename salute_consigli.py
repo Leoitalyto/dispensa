@@ -472,8 +472,8 @@ def _scm_secret(nome, predef=""):
         return predef
 
 
-SCM_MEDGEMMA_VISTA = ["google/medgemma-1.5-4b-it", "google/medgemma-27b-it", "google/medgemma-4b-it"]    # Google, licenza Health AI Developer Foundations
-SCM_MEDGEMMA_TESTO = ["google/medgemma-27b-text-it", "google/medgemma-27b-it"]
+SCM_MEDGEMMA_VISTA = ["google/medgemma-2-E4B-it", "google/medgemma-2-26B-A4B-it", "google/medgemma-1.5-4b-it", "google/medgemma-27b-it", "google/medgemma-4b-it"]    # Google, licenza Health AI Developer Foundations
+SCM_MEDGEMMA_TESTO = ["google/medgemma-2-26B-A4B-it", "google/medgemma-27b-text-it", "google/medgemma-27b-it", "google/medgemma-2-E4B-it"]
 SCM_MEDGEMMA_PAGINA = "https://developers.google.com/health-ai-developer-foundations/medgemma"
 
 # CHI RISPONDE A COSA — scelto in automatico secondo la preparazione di ognuno (Leo, 14/12/2026: «stabilisci in automatico quali utilità rispondono a che cosa»).
@@ -531,12 +531,37 @@ def _scm_hf_ok():
         return False
 
 
+@st.cache_data(ttl=86400, show_spinner=False)
+def scm_servito(modello):
+    """Vero se almeno un servizio di Hugging Face offre davvero questo modello (inferenceProviderMapping non vuoto). Controllo una volta al giorno.
+    14/12/2026: NESSUN MedGemma è servito (tutti «[]»); di LingSante solo air-VL (DeepInfra). Se Hugging Face non risponde: si prova lo stesso."""
+    try:
+        import requests as _scm_req
+        r = _scm_req.get(f"https://huggingface.co/api/models/{modello}", params={"expand[]": "inferenceProviderMapping"}, timeout=(5, 15))
+        if r.status_code != 200:
+            return r.status_code >= 500
+        m = r.json().get("inferenceProviderMapping")
+        if isinstance(m, dict):
+            m = list(m.values())
+        return any(str((x or {}).get("status", "live")) == "live" for x in (m or []))
+    except Exception:
+        return True
+
+
+def _scm_modelli_serviti(elenco):
+    return [m for m in elenco if m and scm_servito(m)]
+
+
 def scm_lingsante(istruzioni, testo, immagini=()):
     """LingSante (Ant Group) attraverso Hugging Face, se nei Secrets c'è HF_TOKEN. Nomi dei modelli: LINGSANTE_MODELLO / LINGSANTE_MODELLO_VISTA; spento con LINGSANTE="no"."""
     if _scm_spento("LINGSANTE") or not _scm_hf_ok():
         return ""
-    modello = _scm_secret("LINGSANTE_MODELLO_VISTA", SCM_LINGSANTE_VISTA) if immagini else _scm_secret("LINGSANTE_MODELLO", SCM_LINGSANTE_TESTO)
-    return _scm_openai(il_base("huggingface"), il_chiave("huggingface"), modello, istruzioni, testo, immagini)
+    elenco = [_scm_secret("LINGSANTE_MODELLO_VISTA", SCM_LINGSANTE_VISTA)] if immagini else [_scm_secret("LINGSANTE_MODELLO", SCM_LINGSANTE_TESTO), SCM_LINGSANTE_VISTA]
+    for modello in _scm_modelli_serviti(elenco):                          # flash (solo testo) oggi non è servito: risponde air-VL, che sa anche il testo
+        r = _scm_openai(il_base("huggingface"), il_chiave("huggingface"), modello, istruzioni, testo, immagini)
+        if r:
+            return r
+    return ""
 
 
 def scm_medgemma(istruzioni, testo, immagini=()):
@@ -552,7 +577,7 @@ def scm_medgemma(istruzioni, testo, immagini=()):
             return r
     if not _scm_hf_ok():
         return ""
-    for modello in ([_scm_secret("MEDGEMMA_MODELLO")] if _scm_secret("MEDGEMMA_MODELLO") and not url else []) + (SCM_MEDGEMMA_VISTA if immagini else SCM_MEDGEMMA_TESTO):
+    for modello in _scm_modelli_serviti(([_scm_secret("MEDGEMMA_MODELLO")] if _scm_secret("MEDGEMMA_MODELLO") and not url else []) + (SCM_MEDGEMMA_VISTA if immagini else SCM_MEDGEMMA_TESTO))[:2]:
         r = _scm_openai(il_base("huggingface"), il_chiave("huggingface"), modello, istruzioni, testo, immagini)
         if r:
             return r
@@ -617,7 +642,9 @@ def scm_servizi_pronti():
         gen = "il_disponibili" in globals() and bool(il_disponibili(IL_ORDINE_VISTA))
     except Exception:
         pass
-    return {"medgemma": not _scm_spento("MEDGEMMA") and (bool(_scm_secret("MEDGEMMA_URL")) or hf), "lingsante": not _scm_spento("LINGSANTE") and hf,
+    mg = bool(_scm_secret("MEDGEMMA_URL")) or (hf and bool(_scm_modelli_serviti(SCM_MEDGEMMA_VISTA + SCM_MEDGEMMA_TESTO)))
+    ls = hf and bool(_scm_modelli_serviti([SCM_LINGSANTE_TESTO, SCM_LINGSANTE_VISTA]))
+    return {"medgemma": not _scm_spento("MEDGEMMA") and mg, "lingsante": not _scm_spento("LINGSANTE") and ls,
             "generali": gen, "claude": "_ai_chiave" in globals() and bool(_ai_chiave())}
 
 
@@ -955,7 +982,8 @@ def scm_pagina(pid):
     with schede["💬 Chiedi"]:
         _scm_tab_chiedi(f, p, pid)
     with st.expander("🧭 Chi risponde a cosa (scelto in automatico)"):
-        st.caption("Per ogni domanda l'app sceglie il servizio più preparato; se non risponde passa al successivo. ✅ = pronto adesso, ▫️ = manca la chiave o non risponde.")
+        st.caption("Per ogni domanda l'app sceglie il servizio più preparato; se non risponde passa al successivo. ✅ = pronto adesso, ▫️ = manca la chiave o nessuno lo offre ancora "
+                   "(MedGemma oggi non lo offre nessun servizio pronto: l'app lo salta da sola e lo userà appena qualcuno lo offrirà, oppure con MEDGEMMA_URL).")
         for compito, ordine in scm_chi_risponde():
             st.markdown(f"**{compito}**  \n{ordine}")
         st.markdown("**💊 Interazioni, carenze, equivalenti** · banche dati DDInter 2.0 e AIFA (non l'IA)  \n**📈 Glicemia ed ECG** · calcoli dell'app (non l'IA)")
