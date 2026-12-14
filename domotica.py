@@ -877,7 +877,9 @@ def dm_pulsante_app(chiave, k):
     url = dm_link_app(chiave)
     if url:
         nome = DM_APP[chiave][0]
-        st.markdown(f"<a class='dm-app' href='{_dm_h.escape(url)}' target='_self'>▶ Apri «{_dm_h.escape(nome)}»</a>", unsafe_allow_html=True)
+        st.markdown(f"<a class='dm-app' href='{_dm_h.escape(url)}' target='_top'>▶ Apri «{_dm_h.escape(nome)}»</a>", unsafe_allow_html=True)
+        if callable(globals().get("rc_apri_app_js")):     # in utilita.py: apre l'app dalla pagina principale (online siamo in un iframe)
+            rc_apri_app_js()                              # noqa: F821
 
 
 # ---------------------------------------------------------------------------------------------------------------------
