@@ -123,8 +123,8 @@ AG_CAPITOLI = [
     {"id": "g_utilita", "s": "utilita", "t": "Le Utilità",
      "x": "Le Utilità sono divise in riquadri colorati, ognuno con il suo nome. Sotto la striscia blu, gli strumenti per far funzionare l'app: il riquadro verde Sicurezza dei tuoi dati, con backup, ripristino, spazio e Cestino; "
           "l'arancione Scambio con altre persone; l'azzurro Aspetto e telefono, con i testi più grandi e Libera spazio. "
-          "Sotto la striscia viola, gli strumenti fuori dall'app: le Utilità PDF e, in fondo, le Utilità musicali con le icone di Velocity Music e Wimbi affiancate.",
-     "d": "Pulsante 🧰 Utilità → scegli il riquadro colorato.", "k": "utilità riquadri colorati cestino backup aspetto testi grandi scambio dati libera spazio wimbi velocity musica pdf app utili"},
+          "Sotto la striscia viola, gli strumenti fuori dall'app: le Utilità PDF e, in fondo, le Utilità musicali con le icone di Velocity Music, Wimbi e ReChord affiancate; ReChord si installa sul telefono Android con una finestra che spiega i passi.",
+     "d": "Pulsante 🧰 Utilità → scegli il riquadro colorato.", "k": "utilità riquadri colorati cestino backup aspetto testi grandi scambio dati libera spazio wimbi velocity rechord musica pdf app utili"},
     {"id": "g_pdf", "s": "utilita", "t": "Lavorare con i PDF",
      "x": "Nel riquadro rosso Utilità PDF ci sono due elenchi a cascata. Nel primo scegli cosa vuoi fare: unire, dividere, comprimere, convertire, modificare, firmare, mettere la password o trasformare foto in PDF. "
           "Compaiono i servizi consigliati, come iLovePDF, PDF24, Sejda e Adobe, con costo e un pulsante per aprirli. "

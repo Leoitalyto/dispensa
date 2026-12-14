@@ -82,6 +82,31 @@ Wimbi è fatta per non darti fastidio, mentre cammini, lavori o guidi.
 - Riprende dopo chiamate e interruzioni
 - Cambi brano fluidi""",
     },
+    {
+        "id": "rechord",
+        "nome": "ReChord",
+        "link": "https://github.com/dabestakoh/ReChord/releases/latest",
+        "play": "rechord_play.webp",
+        "play_tondo": False,
+        "targa": "rechord.webp",
+        "installa": True,          # app Android: il pulsante apre la finestra «Installa / Apri» (vedi _dialogo_rechord)
+        "bugiardino": """**ReChord** è un lettore musicale **gratuito e senza pubblicità** per telefoni **Android**: dà accesso a tutta la musica di YouTube Music con un'interfaccia curata, ed è **già tradotto in italiano** (segue la lingua del telefono).
+
+**Cosa sa fare**
+- Ascolto gratuito di brani, album e playlist, anche a schermo spento
+- **Testi delle canzoni sincronizzati**, che scorrono insieme alla musica
+- **AutoMix** e riproduzione automatica di brani simili («Familiar» e «Discovery»)
+- Tre aspetti per la schermata di ascolto: **Default**, **Vinile** (16 finiture con braccio del giradischi) e **Poster**
+- Audio ad alta qualità: equalizzatore a 12 bande, uscita verso DAC USB fino a 32 bit/384 kHz
+- La tua musica sul telefono (anche su scheda SD o chiavetta USB), con playlist e modifica dei tag
+- Scaricamento dei brani per ascoltarli senza internet
+- «Ascolta insieme»: la stessa musica, nello stesso momento, con altre persone
+- Nessun account obbligatorio, nessun abbonamento
+
+**Come si installa:** tocca l'icona di ReChord qui in Utilità: la finestra ti accompagna passo passo (si fa una volta sola).
+
+**Chi l'ha fatta:** ReChord è un progetto libero di [@dabestakoh](https://github.com/dabestakoh/ReChord), costruito su [BitChord](https://github.com/kushagrasinghx/BitChord) di Kushagra Singh e collaboratori. Licenza **GNU GPL-3.0**: il codice è pubblico e libero. VitaMemo la installa dal sito ufficiale del progetto, senza modificarla.""",
+    },
 ]
 
 
@@ -121,26 +146,103 @@ def _dialogo_bugiardino(idu):
     else:
         st.markdown(f"### {u['nome']}")
     st.markdown(u["bugiardino"])
+    if u.get("installa"):
+        st.info("📲 Per installarla o aprirla chiudi questa finestra e tocca l'icona di " + u["nome"] + ".")
+        return
     st.markdown(f"🔗 Indirizzo: {u['link']}")
     st.link_button("🎵 Avvia " + u["nome"], u["link"], type="primary")
 
 
+RC_PAGINA = "https://github.com/dabestakoh/ReChord/releases/latest"
+RC_PACCHETTO = "com.music.rechord"
+RC_APRI = ("intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;"
+           f"package={RC_PACCHETTO};S.browser_fallback_url=https%3A%2F%2Fgithub.com%2Fdabestakoh%2FReChord%2Freleases%2Flatest;end")
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def _rc_ultima_versione():
+    """L'ultima versione pubblicata di ReChord (dal sito ufficiale su GitHub): (nome versione, link diretto all'APK «universale»)."""
+    try:
+        import requests as _rc_rq
+        r = _rc_rq.get("https://api.github.com/repos/dabestakoh/ReChord/releases/latest", timeout=8,
+                       headers={"Accept": "application/vnd.github+json", "User-Agent": "VitaMemo/1.0 (app personale)"})
+        if r.status_code != 200:
+            return None, None
+        d = r.json()
+        apk = [a for a in d.get("assets", []) if str(a.get("name", "")).lower().endswith(".apk")]
+        # l'APK «universale» (senza _arm64-v8a, _x86_64…) va bene su tutti i telefoni
+        univ = [a for a in apk if "_arm" not in a["name"] and "_x86" not in a["name"]]
+        scelta = (univ or [a for a in apk if "arm64-v8a" in a["name"]] or apk or [None])[0]
+        return (d.get("tag_name") or d.get("name")), (scelta or {}).get("browser_download_url")
+    except Exception:
+        return None, None
+
+
+def _rc_e_android():
+    try:
+        return "android" in str(st.context.headers.get("User-Agent", "")).lower()
+    except Exception:
+        return False
+
+
+@st.dialog("🎵 ReChord", width="large")
+def _dialogo_rechord():
+    targa = _ut_uri("rechord.webp")
+    if targa:
+        st.markdown(f"<div style='text-align:center;margin-bottom:6px'><img src='{targa}' alt='ReChord' "
+                    "style='width:min(300px,78%);height:auto'></div>", unsafe_allow_html=True)
+    st.markdown("Musica gratis, **senza pubblicità**, con i testi delle canzoni. ReChord è un'app per **telefoni Android** "
+                "e si presenta **già in italiano** (segue la lingua del telefono).")
+    versione, apk = _rc_ultima_versione()
+    android = _rc_e_android()
+    if not android:
+        st.info("📱 ReChord funziona solo sui telefoni e tablet **Android**: apri VitaMemo dal telefono Android e tocca di nuovo "
+                "l'icona di ReChord. Su iPhone e computer puoi usare **Velocity Music** o **Wimbi**, qui accanto.")
+
+    if android:
+        st.markdown("#### ▶️ È già installata?")
+        st.markdown(f"<a href='{RC_APRI}' style='display:block;text-align:center;padding:12px;border-radius:14px;font-weight:800;"
+                    "text-decoration:none;color:#fff;background:linear-gradient(90deg,#8b5cf6,#d946ef,#f43f5e)'>▶️ Apri ReChord</a>",
+                    unsafe_allow_html=True)
+        st.caption("Se non è ancora installata, si apre la pagina da cui scaricarla.")
+
+    st.markdown("#### 📲 Installala (una volta sola)")
+    if apk:
+        st.link_button(f"⬇️ Scarica ReChord {versione or ''}".strip(), apk, type="primary", use_container_width=True)
+    else:
+        st.link_button("⬇️ Scarica ReChord (pagina ufficiale)", RC_PAGINA, type="primary", use_container_width=True)
+        st.caption("Nella pagina, sotto «Assets», tocca il file che finisce con **.apk** e non ha _arm o _x86 nel nome.")
+    st.markdown("""1. Tocca **⬇️ Scarica ReChord** e conferma lo scaricamento (il file è grande: meglio col Wi‑Fi).
+2. A scaricamento finito tocca **Apri** nella notifica (oppure apri il file dalla cartella **Download**).
+3. La prima volta il telefono chiede il permesso: tocca **Impostazioni** → attiva **Consenti da questa fonte** → torna indietro.
+4. Tocca **Installa**. Se compare Play Protect, tocca **Altri dettagli** → **Installa comunque** (l'app è libera e pubblica, ma non sta nel Play Store).
+5. Tocca **Apri**: ReChord è pronta, in italiano. Da ora la trovi tra le app del telefono, oppure qui con **▶️ Apri ReChord**.""")
+    with st.expander("🇮🇹 E se la vedo in inglese?"):
+        st.markdown("ReChord usa la lingua del telefono. Se il telefono è in italiano ma l'app no: **Impostazioni del telefono → "
+                    "App → ReChord → Lingua dell'app → Italiano** (Android 13 e successivi).")
+    with st.expander("🔄 Aggiornarla"):
+        st.markdown("Quando esce una versione nuova, torna qui e tocca di nuovo **⬇️ Scarica ReChord**: si installa sopra "
+                    "la vecchia e tieni playlist e impostazioni." + (f" Versione più recente ora: **{versione}**." if versione else ""))
+    st.caption("ReChord è software libero (GNU GPL-3.0) di @dabestakoh, derivato da BitChord di Kushagra Singh e collaboratori. "
+               "Codice: https://github.com/dabestakoh/ReChord · Non è collegata a YouTube o Google.")
+
+
 def _ut_blocco(u, compatto=False):
     k = u["id"]
-    larg_play = "min(120px,31vw)" if compatto else "min(190px,52vw)"
-    larg_targa = "min(150px,41vw)" if compatto else "min(340px,86vw)"
+    larg_play = "min(110px,24vw)" if compatto else "min(190px,52vw)"      # compatto: le tre icone stanno affiancate anche sul telefono
+    larg_targa = "min(150px,27vw)" if compatto else "min(340px,86vw)"
     corto = "font-size:.68rem" if compatto else "font-size:.8rem"
     play = _ut_uri(u["play"])
     targa = _ut_uri(u["targa"])
     css = "<style>"
     if play:
-        css += (f".st-key-ut_play_{k} [data-testid='stLinkButton']{{display:flex;justify-content:center}}"
-                f".st-key-ut_play_{k} a{{background:url('{play}') center/contain no-repeat !important;border:0 !important;"
+        css += (f".st-key-ut_play_{k} [data-testid='stLinkButton'],.st-key-ut_play_{k} [data-testid='stButton']{{display:flex;justify-content:center}}"
+                f".st-key-ut_play_{k} a,.st-key-ut_play_{k} button{{background:url('{play}') center/contain no-repeat !important;border:0 !important;"
                 "box-shadow:none !important;color:transparent !important;width:" + larg_play + " !important;height:auto !important;"
                 "aspect-ratio:1/1;min-height:0 !important;padding:0 !important;" + ('border-radius:50% !important;' if u.get("play_tondo", True) else "border-radius:0 !important;") +
                 "animation:ut-batte 2s ease-in-out infinite}"
-                f".st-key-ut_play_{k} a:active{{transform:scale(.93);animation:none}}"
-                f".st-key-ut_play_{k} a p{{font-size:0 !important}}")
+                f".st-key-ut_play_{k} a:active,.st-key-ut_play_{k} button:active{{transform:scale(.93);animation:none}}"
+                f".st-key-ut_play_{k} a p,.st-key-ut_play_{k} button p{{font-size:0 !important}}")
     if targa:
         css += (f".st-key-ut_nome_{k} [data-testid='stButton']{{display:flex;justify-content:center}}"
                 f".st-key-ut_nome_{k} button{{background:url('{targa}') center/contain no-repeat !important;border:0 !important;"
@@ -150,7 +252,11 @@ def _ut_blocco(u, compatto=False):
     css += "</style>"
     st.markdown(css, unsafe_allow_html=True)
     with st.container(key=f"ut_play_{k}"):
-        st.link_button("▶️ Avvia " + u["nome"], u["link"], help="Tocca per avviare " + u["nome"])
+        if u.get("installa"):        # app da installare sul telefono: si apre la finestra «Apri / Installa»
+            if st.button("▶️ Avvia " + u["nome"], key=f"ut_play_btn_{k}", help="Tocca per aprire o installare " + u["nome"]):
+                _dialogo_rechord()
+        else:
+            st.link_button("▶️ Avvia " + u["nome"], u["link"], help="Tocca per avviare " + u["nome"])
     st.markdown(f"<div style='text-align:center;{corto};opacity:.75;margin:0 0 6px'>👆 Tocca per avviare</div>",
                 unsafe_allow_html=True)
     with st.container(key=f"ut_nome_{k}"):
@@ -236,10 +342,10 @@ def schermata_utilita():
         _ut_chiama("apf_blocco_utilita")
     with ut_riquadro("compleanni", "🎂", "Compleanni", "Le persone che ami: data, segno, contatti e una candela per chi non c'è più", "#e91e63"):
         _ut_chiama("cp_blocco_utilita")
-    with ut_riquadro("musica", "🎵", "Utilità musicali", "Ascolta musica gratis, senza pubblicità e senza registrarti", "#7b1fa2"):   # sempre l'ULTIMO riquadro della pagina
+    with ut_riquadro("musica", "🎵", "Utilità musicali", "Ascolta musica gratis, senza pubblicità e senza registrarti · ReChord si installa sul telefono Android", "#7b1fa2"):   # sempre l'ULTIMO riquadro della pagina
         st.markdown("<style>.st-key-ut_musica_riga [data-testid='stHorizontalBlock']{flex-wrap:nowrap !important;gap:.5rem !important}"
                     ".st-key-ut_musica_riga [data-testid='stColumn']{min-width:0 !important;flex:1 1 0 !important;width:auto !important}</style>", unsafe_allow_html=True)
         with st.container(key="ut_musica_riga"):
-            for col, u in zip(st.columns(len(UTILITA), gap="small"), UTILITA):          # le due icone AFFIANCATE
+            for col, u in zip(st.columns(len(UTILITA), gap="small"), UTILITA):          # le icone AFFIANCATE
                 with col:
                     _ut_blocco(u, compatto=True)
