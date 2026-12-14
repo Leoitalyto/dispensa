@@ -54,6 +54,7 @@ _SP_CSS = """<style>
 .st-key-sp_a_esenzioni button{background:linear-gradient(135deg,#8d6e63,#4e342e) !important}
 .st-key-sp_a_scorte button{background:linear-gradient(135deg,#66bb6a,#1b5e20) !important}
 .st-key-sp_a_tutto button{background:linear-gradient(135deg,#78909c,#37474f) !important}
+.st-key-sp_a_consigli button{background:linear-gradient(135deg,#ffca28,#ef6c00) !important}
 .st-key-sp_azioni > div:nth-child(odd):last-child,.st-key-sp_azioni [data-testid='stVerticalBlock'] > div:nth-child(odd):last-child{grid-column:1 / -1}
 .sp-card{background:rgba(255,255,255,.88);border-radius:16px;padding:10px 14px;margin:8px 0;color:#1b2b2b}
 .sp-alert{background:#ffebee;border:2px solid #c62828;border-radius:16px;padding:10px 14px;margin:8px 0;color:#7f0000;font-weight:700}
@@ -312,7 +313,8 @@ def sp_riga_azioni(pid):
             n_s = 0
         s_ = st.button("💊 Scorte e rinnovo ricette" + (f" · {n_s} in esaurimento" if n_s else ""), key="sp_a_scorte", width="stretch") if "scorta_pagina" in globals() else False
         j_ = st.button("📋 Tutti i dati e documenti", key="sp_a_tutto", width="stretch")
-    for premuto, vista in ((a, "medici"), (b, "critici"), (c, "scheda"), (d, "bambino"), (e, "docsan"), (g, "parametri"), (h, "controlli"), (i_, "esenzioni"), (s_, "scorte"), (j_, "tutto")):
+        k_ = st.button("💡 Consigli e informazioni", key="sp_a_consigli", width="stretch") if "scm_pagina" in globals() else False
+    for premuto, vista in ((a, "medici"), (b, "critici"), (c, "scheda"), (d, "bambino"), (e, "docsan"), (g, "parametri"), (h, "controlli"), (i_, "esenzioni"), (s_, "scorte"), (j_, "tutto"), (k_, "consigli")):
         if premuto:
             st.session_state["sp_modulo"] = {"vista": vista, "pid": pid}
             st.rerun()
@@ -331,7 +333,7 @@ def _sp_intestazione(titolo, pid):
 
 def _sp_dispatch(m):
     vista, pid = m.get("vista"), m.get("pid")
-    {"medici": sp_modulo_medici, "critici": sp_modulo_critici, "scheda": sp_modulo_scheda, "bambino": sp_modulo_bambino, "docsan": sp_modulo_docsan, "parametri": sp_modulo_parametri, "controlli": sp_modulo_controlli, "esenzioni": globals().get("sp_modulo_esenzioni"), "scorte": globals().get("scorta_pagina"), "tutto": globals().get("stt_pagina")}.get(vista, lambda _p: None)(pid)
+    {"medici": sp_modulo_medici, "critici": sp_modulo_critici, "scheda": sp_modulo_scheda, "bambino": sp_modulo_bambino, "docsan": sp_modulo_docsan, "parametri": sp_modulo_parametri, "controlli": sp_modulo_controlli, "esenzioni": globals().get("sp_modulo_esenzioni"), "scorte": globals().get("scorta_pagina"), "tutto": globals().get("stt_pagina"), "consigli": globals().get("scm_pagina")}.get(vista, lambda _p: None)(pid)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
