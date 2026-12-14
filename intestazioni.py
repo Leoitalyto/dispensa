@@ -33,7 +33,8 @@ def ih_uri(nome, lato=200):
     cartella = globals().get("_cartella") or "."
     percorso = os.path.join(cartella, nome)
     try:
-        return _ih_cache(percorso, os.path.getmtime(percorso), lato)
+        uri = _ih_cache(percorso, os.path.getmtime(percorso), lato)
+        return (vm_url_file(uri) if "vm_url_file" in globals() else uri)
     except OSError:
         return ""
 

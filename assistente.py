@@ -74,7 +74,8 @@ def _as_uri(nome):
         data = os.path.getmtime(os.path.join(_cartella_as(), nome))
     except OSError:
         data = 0
-    return _as_uri_cache(nome, data)
+    uri = _as_uri_cache(nome, data)
+    return (vm_url_file(uri) if "vm_url_file" in globals() else uri)
 
 
 _JS_ASSISTENTE = r"""

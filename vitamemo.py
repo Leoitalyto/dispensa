@@ -45,6 +45,12 @@ def _vm_img(nome):
     return globals().get(nome) or ""
 
 
+def _vm_url_img(b64):
+    """L'indirizzo dell'immagine: come file (il telefono la tiene) se si può, altrimenti il testo «base64» di prima (14/12/2026)."""
+    uri = "data:image/webp;base64," + b64
+    return vm_url_file(uri) if "vm_url_file" in globals() else uri
+
+
 def vm_icona():
     """L'icona con il mondo per la scheda del browser (se manca: l'emoji del mondo)."""
     try:
@@ -63,7 +69,7 @@ def vm_hero_login():
                 "<div style='color:#fff;font-size:2.4rem;font-weight:900;letter-spacing:.5px'>" + VM_NOME + "</div>"
                 "<div style='color:#cfd8dc;font-size:1.05rem'>" + VM_MOTTO + "</div></div>")
     return ("<div style='background:#04060d;border-radius:22px;margin:0 0 14px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.35)'>"
-            "<img alt='" + VM_NOME + " — " + VM_MOTTO + "' src='data:image/webp;base64," + dati + "' "
+            "<img alt='" + VM_NOME + " — " + VM_MOTTO + "' src='" + _vm_url_img(dati) + "' "
             "style='display:block;width:100%;max-width:560px;margin:0 auto'></div>")
 
 
@@ -231,7 +237,7 @@ def _vm_css_home(avvisi, spente):
          "{margin-bottom:-1rem !important}",
          ".st-key-vm_home{position:relative !important;display:block !important;width:100% !important;max-width:460px;margin:0 auto 10px !important;"
          f"aspect-ratio:{_VM_LARG}/{_VM_ALT};container-type:inline-size;border-radius:22px;overflow:hidden;"
-         + (f"background:#04060d url('data:image/webp;base64,{img}') center/100% 100% no-repeat;" if img else "background:#04060d;")
+         + (f"background:#04060d url('{_vm_url_img(img)}') center/100% 100% no-repeat;" if img else "background:#04060d;")
          + "box-shadow:0 0 26px rgba(0,120,255,.25)}",
          ".st-key-vm_home [data-testid='stVerticalBlock']{position:static !important;display:block !important;height:0 !important;gap:0 !important}",
          ".st-key-vm_home [data-testid='stElementContainer']:not([class*='st-key-vmh_']),.st-key-vm_home .stMarkdown,.st-key-vm_home [data-testid='stMarkdownContainer']{position:static !important;margin:0 !important;padding:0 !important;height:0 !important}",
@@ -271,7 +277,7 @@ def _vm_css_home(avvisi, spente):
              ".vm-riep .sez{margin-top:8px;font-weight:800;color:#fff}.vm-riep .voce{margin-left:10px;color:#cfd8e6}.vm-riep .altro{margin-left:10px;opacity:.75}"
              ".vm-riep.ok{border-color:rgba(0,230,118,.7);box-shadow:0 0 12px rgba(0,230,118,.3)}.vm-riep.ok .tit{color:#69f0ae;text-shadow:0 0 8px rgba(0,230,118,.5)}"
              ".vm-ciao{max-width:460px;margin:0 auto 6px;color:#cfd8e6;font-size:.95rem;text-align:center}.vm-ciao b{color:#fff}")
-    r.append(VM_SCENA_CSS.replace("__TERRA__", _vm_img("VM_IMG_TERRA")))
+    r.append(VM_SCENA_CSS.replace("data:image/webp;base64,__TERRA__", _vm_url_img(_vm_img("VM_IMG_TERRA"))))
     r.append("</style>")
     return "".join(r)
 
