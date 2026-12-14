@@ -11,6 +11,15 @@ st.markdown("\n".join(_r for _r in CSS.split("\n") if _r.strip()), unsafe_allow_
 # Chrome ricaricava tutta l'app. Ora lo scorrimento si ferma lì. Lo scorrimento normale della pagina non cambia.
 st.markdown("<style>html,body,.stApp,[data-testid='stApp'],[data-testid='stAppViewContainer'],[data-testid='stMain']"
             "{overscroll-behavior-y:none !important}</style>", unsafe_allow_html=True)
+# 14/12/2026: online (Streamlit Cloud) l'app sta DENTRO una finestra della pagina di Streamlit, e il «trascina per ricaricare» di Chrome
+# lo decide la pagina esterna: la regola qui sopra da sola non bastava. La stessa regola va anche lì (una volta per sessione).
+if not st.session_state.get("_vm_no_ptr") and "_inietta" in globals():
+    st.session_state["_vm_no_ptr"] = True
+    try:
+        _inietta("try{var d=window.top.document;if(!d.getElementById('vm-no-ptr')){var s=d.createElement('style');s.id='vm-no-ptr';"
+                 "s.textContent='html,body{overscroll-behavior-y:none !important}';d.head.appendChild(s)}}catch(e){}")
+    except Exception:
+        pass
 # NIENTE overscroll-behavior sugli elementi DENTRO le finestre (10/12/2026): «contain» su tutti gli elementi bloccava lo
 # scorrimento col dito nelle finestre (es. Badante) sul telefono. Il trascina-per-ricaricare lo ferma già la regola qui sopra.
 

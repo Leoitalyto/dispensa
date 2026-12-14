@@ -810,12 +810,20 @@ def codice_ricordato():
 # Correzione del 10/12/2026: nella pagina della password, il telefono legge da solo il suo cookie e ricarica la pagina UNA volta
 # con il codice nell'indirizzo; l'app entra e toglie subito il codice dall'indirizzo (come già faceva). Al massimo un tentativo
 # al minuto per scheda, così non può mai girare in tondo; un codice non più valido viene cancellato dal telefono.
-_RIC_LEGGI_JS = ("(function(){try{var m=document.cookie.match(/(?:^|;\\s*)vm_k=([^;]+)/);if(!m)return;"
-                 "var c=decodeURIComponent(m[1]);if(c.indexOf('t1.')!==0)return;"
-                 "var W=window;try{if(window.top&&window.top.location.href)W=window.top}catch(e){}"
-                 "var u=new URL(W.location.href);if(u.searchParams.get('k'))return;"
-                 "var ss=W.sessionStorage,t=+(ss.getItem('vm_k_prov')||0);if(Date.now()-t>60000){ss.setItem('vm_k_prov',''+Date.now());"
-                 "u.searchParams.set('k',c);W.location.replace(u.toString());}}catch(e){}})();")
+# Correzione del 14/12/2026 (Leo: «facendo swipe si chiude l'app e devo rimettere i dati di accesso»): sul telefono il rientro
+# automatico non partiva quasi mai (in accessi_ricordati.json un codice nuovo a ogni accesso, fino a 10 al giorno). Ora il codice
+# si tiene in QUATTRO posti del telefono (cookie e memoria locale della pagina e della finestra che la contiene, quella di Streamlit
+# Cloud) e basta che ne resti uno. La pagina che si ricarica è quella dell'app stessa (prima era la finestra esterna di Streamlit
+# Cloud, che non sempre passava il codice all'app). Al massimo 2 tentativi ogni 10 minuti per scheda: non può mai girare in tondo.
+_RIC_LEGGI_JS = ("(function(){try{var c=null,ws=[window];try{if(window.top&&window.top!==window&&window.top.document)ws.push(window.top)}catch(e){}"
+                 "for(var i=0;i<ws.length&&!c;i++){var w=ws[i];"
+                 "try{var m=w.document.cookie.match(/(?:^|;\\s*)vm_k=([^;]+)/);if(m){var x=decodeURIComponent(m[1]);if(x.indexOf('t1.')===0)c=x}}catch(e){}"
+                 "if(!c){try{var y=w.localStorage.getItem('vm_k');if(y&&y.indexOf('t1.')===0)c=y}catch(e){}}}"
+                 "if(!c)return;var u=new URL(location.href);if(u.searchParams.get('k'))return;"
+                 "var n=Date.now(),L=[];try{L=JSON.parse(sessionStorage.getItem('vm_k_prov')||'[]')}catch(e){}if(!Array.isArray(L))L=[];"
+                 "L=L.filter(function(x){return n-x<600000});if(L.length>=2||(L.length&&n-L[L.length-1]<20000))return;"
+                 "L.push(n);try{sessionStorage.setItem('vm_k_prov',JSON.stringify(L))}catch(e){}"
+                 "u.searchParams.set('k',c);location.replace(u.toString());}catch(e){}})();")
 
 
 def ricordami_leggi_dal_telefono():
@@ -829,9 +837,14 @@ def ricordami_leggi_dal_telefono():
 
 
 def _ric_cookie_js(valore, secondi):
+    """Scrive (o, con valore vuoto, cancella) il codice nei quattro posti del telefono e toglie ?k= dall'indirizzo."""
     v = json.dumps(f"{RIC_COOKIE}={valore}; Max-Age={int(secondi)}; Path=/; Secure; SameSite=Lax")
-    return ("try{document.cookie=" + v + ";}catch(e){}"
-            "try{var u=new URL(location.href);if(u.searchParams.has('k')){u.searchParams.delete('k');history.replaceState(history.state,'',u.toString());}}catch(e){}")
+    c = json.dumps(str(valore))
+    return ("(function(){var ws=[window];try{if(window.top&&window.top!==window&&window.top.document)ws.push(window.top)}catch(e){}"
+            "for(var i=0;i<ws.length;i++){var w=ws[i];try{w.document.cookie=" + v + ";}catch(e){}"
+            "try{if(" + c + ")w.localStorage.setItem('vm_k'," + c + ");else w.localStorage.removeItem('vm_k');}catch(e){}"
+            "try{var u=new URL(w.location.href);if(u.searchParams.has('k')){u.searchParams.delete('k');w.history.replaceState(w.history.state,'',u.toString());}}catch(e){}}"
+            "})();")
 
 
 def ricorda_su_telefono(codice):
@@ -859,11 +872,15 @@ def ricordami_scrivi_cookie():
     if not ss.get("_ric_prov_pulito") and "_inietta" in globals():   # entrati: il prossimo rientro automatico può ripartire subito
         ss["_ric_prov_pulito"] = True
         try:
-            _inietta("try{var W=window;try{if(window.top&&window.top.location.href)W=window.top}catch(e){}W.sessionStorage.removeItem('vm_k_prov')}catch(e){}")   # noqa: F821
+            _inietta("try{sessionStorage.removeItem('vm_k_prov')}catch(e){}try{window.top.sessionStorage.removeItem('vm_k_prov')}catch(e){}")   # noqa: F821
         except Exception:
             pass
-    cod = ss.get("_ric_k_scrivi")
-    if cod and cod != nel_cookie and ss.get("_ric_k_scritto") != cod and "_inietta" in globals():
+    cod = ss.get("_ric_k_scrivi") or ss.get("_ric_k_mem")
+    if not cod and ss.get("sess", {}).get("uid") not in (None, "prova"):
+        cod = nel_cookie if str(nel_cookie or "").startswith("t1.") else None
+    # Una volta per sessione si riscrive SEMPRE (prima solo se mancava nel cookie, ma online il programma il cookie non lo vede):
+    # così il codice torna anche nei posti dove mancava (es. memoria locale, per i telefoni ricordati prima del 14/12/2026).
+    if cod and ss.get("_ric_k_scritto") != cod and "_inietta" in globals():
         ss["_ric_k_scritto"] = cod
         try:
             _inietta(_ric_cookie_js(cod, ACCESSI_GIORNI * 86400))   # noqa: F821
