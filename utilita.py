@@ -176,7 +176,7 @@ def _dialogo_bugiardino(idu):
 
 RC_PAGINA = "https://github.com/dabestakoh/ReChord/releases/latest"
 RC_PACCHETTO = "com.music.rechord"
-RC_APRI = ("intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;"
+RC_APRI = ("intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;"
            f"package={RC_PACCHETTO};S.browser_fallback_url=https%3A%2F%2Fgithub.com%2Fdabestakoh%2FReChord%2Freleases%2Flatest;end")
 
 
@@ -222,7 +222,7 @@ def _dialogo_rechord():
 
     if android:
         st.markdown("#### ▶️ È già installata?")
-        st.markdown(f"<a href='{RC_APRI}' style='display:block;text-align:center;padding:12px;border-radius:14px;font-weight:800;"
+        st.markdown(f"<a href='{RC_APRI}' target='_self' style='display:block;text-align:center;padding:12px;border-radius:14px;font-weight:800;"
                     "text-decoration:none;color:#fff;background:linear-gradient(90deg,#8b5cf6,#d946ef,#f43f5e)'>▶️ Apri ReChord</a>",
                     unsafe_allow_html=True)
         st.caption("Se non è ancora installata, si apre la pagina da cui scaricarla.")
