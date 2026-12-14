@@ -80,6 +80,22 @@ gc["scm_medgemma"] = lambda i, t, im=(): (chiamati.append("medgemma"), "")[1]
 chiamati.clear(); r = gc["scm_ia"]("x", "y", compito="clinico")
 v(chiamati == ["lingsante", "medgemma", "claude"] and r[1] == "Claude (Anthropic)", f"se i medici non rispondono si passa avanti: {chiamati}")
 
+# ---- solo i modelli che qualcuno offre davvero (14/12/2026: nessun MedGemma, di LingSante solo air-VL)
+gs = {}
+exec(compile(open("/tmp/prod_sim/salute_consigli.py", encoding="utf-8").read(), "salute_consigli.py", "exec"), gs)
+serviti = {"inclusionAI/LingSante-3.1-air-VL"}
+provati = []
+gs["scm_servito"] = lambda m: m in serviti
+gs["_scm_hf_ok"] = lambda: True
+gs["il_base"] = lambda p: "https://router"; gs["il_chiave"] = lambda p: "k"
+gs["_scm_openai"] = lambda base, k, modello, *a, **kw: (provati.append(modello), "ok")[1]
+v(gs["scm_medgemma"]("i", "t", [b"x"]) == "" and provati == [], f"MedGemma non offerto da nessuno: non si chiama (niente attese): {provati}")
+v(gs["scm_lingsante"]("i", "t") == "ok" and provati == ["inclusionAI/LingSante-3.1-air-VL"], f"LingSante testo: flash non offerto → air-VL: {provati}")
+serviti.add("google/medgemma-2-E4B-it"); provati.clear()
+v(gs["scm_medgemma"]("i", "t", [b"x"]) == "ok" and provati == ["google/medgemma-2-E4B-it"], f"quando un servizio offrirà MedGemma 2 si userà da solo: {provati}")
+p_ = gs["scm_servizi_pronti"]()
+v(p_["medgemma"] and p_["lingsante"], f"tabella «Chi risponde»: {p_}")
+
 # ---- la scheda nell'app
 shutil.rmtree("/tmp/integ_sfi/dati", ignore_errors=True)
 for d in ("dispense", "famiglia", "documenti/admin"): os.makedirs(f"/tmp/integ_sfi/dati/{d}")
