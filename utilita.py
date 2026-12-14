@@ -152,7 +152,8 @@ def _ut_uri(nome):
         data = os.path.getmtime(os.path.join(_cartella_ut(), nome))
     except OSError:
         data = 0
-    return _ut_uri_cache(nome, data)
+    uri = _ut_uri_cache(nome, data)
+    return (vm_url_file(uri) if "vm_url_file" in globals() else uri)
 
 
 @st.dialog("📖 Bugiardino", width="large")

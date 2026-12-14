@@ -707,7 +707,8 @@ def _info_uri():
         data = os.path.getmtime(os.path.join(_cartella_info(), "info.webp"))
     except OSError:
         data = 0
-    return _info_uri_cache(data)
+    uri = _info_uri_cache(data)
+    return (vm_url_file(uri) if "vm_url_file" in globals() else uri)
 
 
 @st.dialog(UI_IT["dlg_titolo"], width="large")

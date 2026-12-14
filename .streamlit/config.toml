@@ -5,3 +5,7 @@ backgroundColor = "#04060d"
 secondaryBackgroundColor = "#0f1830"
 textColor = "#eaf2ff"
 font = "sans serif"
+
+[server]
+# le immagini fisse dell'app come file che il telefono tiene in memoria (14/12/2026, vedi vm_url_file in app_dispensa.py)
+enableStaticServing = true

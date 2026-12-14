@@ -117,7 +117,8 @@ def _fa_mtime(nome):
 
 
 def _fa_icona_uri():
-    return _fa_icona_uri_cache(_fa_mtime("salute.webp") or _fa_mtime("farmacia.webp"))
+    uri = _fa_icona_uri_cache(_fa_mtime("salute.webp") or _fa_mtime("farmacia.webp"))
+    return (vm_url_file(uri) if "vm_url_file" in globals() else uri)
 
 
 @st.cache_resource
@@ -3785,7 +3786,8 @@ def _doc_conteggi_home():
 
 
 def _fa_file_uri(nome, mime="image/webp"):
-    return _fa_file_uri_cache(nome, mime, _fa_mtime(nome))
+    uri = _fa_file_uri_cache(nome, mime, _fa_mtime(nome))
+    return (vm_url_file(uri) if "vm_url_file" in globals() else uri)
 
 
 @st.cache_resource

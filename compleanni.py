@@ -784,7 +784,7 @@ def cp_blocco_utilita():
     """Il contenuto del riquadro «Compleanni» in Utilità: il badge nella lingua apre e chiude la sezione."""
     st.markdown(CP_CSS, unsafe_allow_html=True)
     b = CPI_BADGE.get(_cp_lg()) or CPI_BADGE["it"]
-    st.markdown("<style>div.st-key-cp_apri [data-testid=stButton],div.st-key-cp_apri [data-testid=stElementContainer]{display:flex !important;justify-content:center;width:100% !important}div.st-key-cp_apri{display:flex;justify-content:center}div.st-key-cp_apri button{background:url('data:image/webp;base64," + b +
+    st.markdown("<style>div.st-key-cp_apri [data-testid=stButton],div.st-key-cp_apri [data-testid=stElementContainer]{display:flex !important;justify-content:center;width:100% !important}div.st-key-cp_apri{display:flex;justify-content:center}div.st-key-cp_apri button{background:url('" + ((vm_url_file("data:image/webp;base64," + b) if "vm_url_file" in globals() else "data:image/webp;base64," + b)) +
                 "') center/contain no-repeat !important;border:0 !important;box-shadow:none !important;color:transparent !important;width:210px !important;"
                 "max-width:70vw;aspect-ratio:410/420;height:auto !important;min-height:0 !important;padding:0 !important;border-radius:0 !important}"
                 "div.st-key-cp_apri button p{font-size:0 !important}div.st-key-cp_apri button:hover{filter:drop-shadow(0 0 12px rgba(255,200,90,.9))}</style>",

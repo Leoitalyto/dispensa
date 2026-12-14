@@ -725,6 +725,58 @@ def _vm_html_serve(pagina):
         return True
 
 
+# VELOCITÀ (14/12/2026, scelta di Leo «immagini come file»): LE IMMAGINI FISSE DELL'APP COME FILE. Prima le immagini (Home, intestazioni, icone di Utilità,
+# robottino…) erano scritte dentro la pagina come testo «base64» (+33% di peso) e viaggiavano di nuovo a OGNI tocco: Home ~190 KB ogni volta, Utilità ~480 KB.
+# Ora la stessa immagine si salva una volta in static/vmc/<impronta>.webp e la pagina dice solo il suo indirizzo: il telefono la scarica una volta e poi la tiene.
+# L'immagine è identica (stessi byte). Se la cartella statica non è accesa o qualcosa non va, si usa il testo «base64» di prima.
+# Si spegne con IMMAGINI_FILE = "no" nei Secrets (tutto torna esattamente com'era).
+def vm_url_file(uri):
+    try:
+        if not isinstance(uri, str) or not uri.startswith("data:image/") or ";base64," not in uri[:40]:
+            return uri
+        import sys as _sys_vmf
+        mem = _sys_vmf.modules.get("_vm_file_immagini")
+        if mem is None:
+            import types as _types_vmf
+            mem = _sys_vmf.modules["_vm_file_immagini"] = _types_vmf.ModuleType("_vm_file_immagini")
+            mem.mappa = {}
+        fatto = mem.mappa.get(uri)
+        if fatto:
+            return fatto
+        import streamlit as _st_vmf
+        if not _st_vmf.get_option("server.enableStaticServing"):
+            return uri
+        try:
+            if str(_st_vmf.secrets.get("IMMAGINI_FILE", "si")).strip().lower() in ("no", "off", "0", "spento"):
+                return uri
+        except Exception:
+            pass
+        import base64 as _b64_vmf
+        import hashlib as _hl_vmf
+        testa, corpo = uri.split(",", 1)
+        est = {"image/webp": ".webp", "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/svg+xml": ".svg"}.get(testa[5:].split(";")[0])
+        if not est:
+            return uri
+        nome = _hl_vmf.sha1(corpo.encode("ascii")).hexdigest()[:24] + est
+        cartella = os.path.join(_cartella, "static", "vmc")
+        percorso = os.path.join(cartella, nome)
+        if not os.path.exists(percorso):
+            dati = _b64_vmf.b64decode(corpo)
+            os.makedirs(cartella, exist_ok=True)
+            tmp = percorso + ".tmp" + str(os.getpid())
+            with open(tmp, "wb") as fh:
+                fh.write(dati)
+            os.utime(tmp, (1577836800, 1577836800))                   # data «vecchia» (1/1/2020): il browser la tiene in memoria senza richiederla a ogni pagina.
+            os.replace(tmp, percorso)                                   # Il nome è l'impronta del contenuto: un'immagine cambiata ha un nome nuovo, mai una copia vecchia.
+        url = "app/static/vmc/" + nome
+        if len(mem.mappa) > 400:
+            mem.mappa.clear()
+        mem.mappa[uri] = url
+        return url
+    except Exception:
+        return uri
+
+
 # CARICAMENTO A PROVA DI GUASTO: se una parte non essenziale dell'app non si carica (per esempio dopo un aggiornamento di Streamlit), le altre continuano a funzionare e l'amministratore
 # vede un avviso nella barra laterale e in Utilità → «Controllo tecnico». Le quattro parti essenziali (parte1-4) invece, se si rompono, fermano l'app come prima.
 _MODULI_FALLITI = []
