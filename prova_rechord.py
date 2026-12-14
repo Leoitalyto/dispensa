@@ -22,5 +22,6 @@ v(_rc_ultima_versione() == (None, None), "GitHub non risponde → pagina ufficia
 u = next(x for x in UTILITA if x["id"] == "rechord")
 v(u.get("installa") and all(os.path.exists(u[k]) for k in ("play", "targa")), "voce ReChord con immagini")
 v("GPL-3.0" in u["bugiardino"] and "BitChord" in u["bugiardino"], "licenza e autori citati")
-v("package=com.music.rechord" in RC_APRI and "browser_fallback_url" in RC_APRI, "«Apri ReChord» apre l'app Android")
+v(RC_APRI.startswith("intent://#Intent;") and "package=com.music.rechord;" in RC_APRI and "browser_fallback_url" in RC_APRI, "«Apri ReChord» apre l'app Android")
+v("href='{RC_APRI}' target='_self'" in src, "«Apri ReChord» nella stessa scheda (in una nuova Chrome mostra una pagina vuota)")
 print(f"{ok}/{tot}")
