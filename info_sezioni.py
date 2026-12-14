@@ -398,7 +398,7 @@ Ogni riquadro ha in alto il **nome** e una riga che dice **a cosa serve**.""",
 - 🩺 **Controllo tecnico** (grigio, solo amministratore): verifica che l'app funzioni.
 - 🔴 **Utilità PDF**: i servizi più usati per creare, unire, comprimere, modificare e firmare i PDF.
 - ⭐ **App preferite** (arancione): i tuoi siti e servizi online preferiti, ognuno con una breve descrizione. Li aggiungi, modifichi e togli tu; si aprono **sempre in italiano** (se il sito non ha la versione italiana, passa da Google Traduttore; c'è anche il pulsante «🌐 Originale»).
-- 🟣 **Utilità musicali** (l'ultimo riquadro): Velocity Music e Wimbi, **una accanto all'altra**, per ascoltare musica gratis.
+- 🟣 **Utilità musicali** (l'ultimo riquadro): Velocity Music, Wimbi e ReChord, **una accanto all'altra**, per ascoltare musica gratis. ReChord è un'app per telefoni Android: toccando la sua icona si apre la finestra per **installarla** (una volta sola, passo passo) e poi per **aprirla**, già in italiano.
 
 Regola semplice: **i riquadri sotto la striscia blu lavorano sui dati dell'app; quelli sotto la striscia viola portano a servizi esterni** e non ricevono nulla dai tuoi dati.""",
          "riquadri colori scegliere sicurezza scambio aspetto telefono controllo tecnico musica pdf quale"),
@@ -412,9 +412,9 @@ Ogni riquadro si apre con un tocco e si richiude con **✖ Chiudi**.""",
          "sicurezza backup ripristino cestino storico scambio aspetto testi libera spazio controllo tecnico funzionamento app"),
         ("▶️ Come avviare un'app",
          """1. Dalla Home tocca l'icona **🧰 Utilità** (accanto a Salute e I miei documenti).
-2. Scendi fino all'**ultimo riquadro, il viola 🎵 Utilità musicali**: le due icone (Velocity Music e Wimbi) stanno **affiancate**. Tocca l'icona dell'app che vuoi: si apre in una nuova scheda del browser.
+2. Scendi fino all'**ultimo riquadro, il viola 🎵 Utilità musicali**: le icone (Velocity Music, Wimbi e ReChord) stanno **affiancate**. Tocca l'icona dell'app che vuoi: Velocity Music e Wimbi si aprono in una nuova scheda del browser; ReChord apre una finestra con **▶️ Apri ReChord** e, se non è ancora sul telefono, **⬇️ Scarica ReChord** con i passi per installarla.
 3. Per tornare qui, chiudi quella scheda o torna indietro.""",
-         "avviare aprire avvio play pulsante app link velocity music musica"),
+         "avviare aprire avvio play pulsante app link velocity music musica rechord installare android apk"),
         ("📖 Come leggere il bugiardino",
          """1. Sotto il pulsante c'è la **targa con il nome** dell'app.
 2. **Toccala**: si apre una finestra con la spiegazione (cos'è, vantaggi, indirizzo).
