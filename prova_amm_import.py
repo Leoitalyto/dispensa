@@ -19,7 +19,7 @@ def dati(): return json.load(open("/tmp/integ/dati/dispense/admin.json"))["casa"
 CODICE = """
 import streamlit as st, json
 src = open("/tmp/prod_sim/app_dispensa.py", encoding="utf-8").read(); g = globals(); g["__file__"] = "/tmp/prod_sim/app_dispensa.py"
-exec(compile(src[:src.index('try:\\n    for _nome in ("parte3.py"')], "x", "exec"), g)
+exec(compile(src[:src.index('try:\\n    for _nome in ("voci_libere.py", "parte3.py"')], "x", "exec"), g)
 st.session_state["sess"] = {"uid": "admin", "nome": "Leonardo", "admin": True, "h": ""}; st.session_state["percorso"] = "dispense/admin.json"
 st.cache_data.clear()
 # finestre simulate: restano aperte finché non si salva/annulla (st.rerun le chiude)

@@ -474,16 +474,23 @@ _JS_ASSISTENTE = r"""
 """
 
 
+def _testo_js(codice):
+    """Il codice come testo JavaScript. VELOCITÀ (14/12/2026): lettere accentate ed emoji restano come sono (prima diventavano \\uXXXX, 6-12 caratteri
+    l'una: il robottino pesava ~90 KB in più). Restano protetti i due caratteri «a capo» speciali che i browser vecchi non accettano dentro un testo."""
+    return json.dumps(codice, ensure_ascii=False).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
+
 def _inietta(codice):
     """Inserisce lo script nella pagina principale (stesso metodo di voce.py e fotocamera.py)."""
     pagina = ("<script>(function(){"
               "function ok(x){try{return !!x.document.querySelector('[data-testid=\"stApp\"],.stApp,[data-testid=\"stAppViewContainer\"]')}catch(e){return false}}"
               "var P=window;if(!ok(P)){var c=window;for(var i=0;i<3&&c.parent&&c.parent!==c;i++){c=c.parent;if(ok(c)){P=c;break}}}"
-              "var s=P.document.createElement('script');s.textContent=" + json.dumps(codice) + ";P.document.head.appendChild(s);})();</script>")
-    try:
-        st.html(pagina, unsafe_allow_javascript=True)
-    except Exception:
-        pass
+              "var s=P.document.createElement('script');s.textContent=" + _testo_js(codice) + ";P.document.head.appendChild(s);})();</script>")
+    if "_vm_html_serve" not in globals() or _vm_html_serve(pagina):                                          # VELOCITÀ (14/12/2026): se st.html toglierebbe lo script, non lo si manda per niente
+        try:
+            st.html(pagina, unsafe_allow_javascript=True)
+        except Exception:
+            pass
     try:
         if hasattr(st, "iframe"):
             st.iframe(pagina, height=1)

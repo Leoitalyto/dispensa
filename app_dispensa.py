@@ -706,6 +706,25 @@ if not getattr(_st_pos.stop, "_vm_nav", False):                       # st.stop:
     _stop_con_nav._vm_nav = True
     _st_pos.stop = _stop_con_nav
 
+# VELOCITÀ (14/12/2026): MOLTI SCRIPT ARRIVAVANO AL TELEFONO DUE VOLTE. Gli script della pagina si mandavano con st.html E con st.iframe (per sicurezza).
+# Ma st.html passa il testo nel «filtro di pulizia» del browser (DOMPurify), che BUTTA VIA ogni script con dentro «<» seguito da una lettera, un numero, «/» o «!»
+# (per esempio «i<3» o «'<div>'»): per quegli script la copia di st.html arrivava al telefono (fino a 840 KB per il robottino) e veniva buttata, e funzionava
+# solo la copia in st.iframe. Qui si guarda prima: se il filtro butterebbe via tutto, la copia per st.html non si manda. Tutto il resto resta com'era.
+import re as _re_vmh
+_VM_SCRIPT_RE = _re_vmh.compile(r"<script\b[^>]*>(.*?)</script\s*>", _re_vmh.S | _re_vmh.I)
+_VM_FILTRO_RE = _re_vmh.compile(r"<[/A-Za-z0-9_!]")
+
+
+def _vm_html_serve(pagina):
+    """False solo se st.html non lascerebbe niente: ogni script verrebbe tolto dal filtro e fuori dagli script non c'è niente. Nel dubbio True (si manda come prima)."""
+    try:
+        testo = str(pagina)
+        resto = _VM_SCRIPT_RE.sub(lambda m: "" if _VM_FILTRO_RE.search(m.group(1)) else "X", testo)
+        return bool(resto.strip())
+    except Exception:
+        return True
+
+
 # CARICAMENTO A PROVA DI GUASTO: se una parte non essenziale dell'app non si carica (per esempio dopo un aggiornamento di Streamlit), le altre continuano a funzionare e l'amministratore
 # vede un avviso nella barra laterale e in Utilità → «Controllo tecnico». Le quattro parti essenziali (parte1-4) invece, se si rompono, fermano l'app come prima.
 _MODULI_FALLITI = []
