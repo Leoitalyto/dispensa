@@ -34,7 +34,7 @@ _TOUR = [
     ("Le Utilità", "Con la terza icona entri nelle Utilità, divise in riquadri colorati con il loro nome. Sotto la striscia blu ci sono gli "
                    "strumenti per far funzionare l'app: Sicurezza dei tuoi dati con il backup e il cestino, Scambio con altre persone, Aspetto e telefono. "
                    "Sotto la striscia viola ci sono gli strumenti fuori dall'app: le Utilità PDF, "
-                   "con gli elenchi a cascata per unire, comprimere, modificare e firmare i PDF con iLovePDF, PDF24 e gli altri, e in fondo le Utilità musicali, con le icone di Velocity Music, Wimbi e ReChord affiancate."),
+                   "con gli elenchi a cascata per unire, comprimere, modificare e firmare i PDF con iLovePDF, PDF24 e gli altri, e in fondo le Utilità musicali, con le icone di Velocity Music, Wimbi, ReChord e Radio Orbe affiancate."),
     ("Aiuto sempre a portata di mano", "In alto, in ogni pagina, c'è il pulsante rosso Clicca per informazioni, con la guida e la ricerca. "
                                        "E io sono qui: toccami quando vuoi, anche con il microfono. Se non ti servo, mi disattivi dal pannello, "
                                        "e mi riattivi dal pulsante rosso. Buon lavoro!"),

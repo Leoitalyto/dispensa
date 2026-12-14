@@ -107,6 +107,27 @@ Wimbi è fatta per non darti fastidio, mentre cammini, lavori o guidi.
 
 **Chi l'ha fatta:** ReChord è un progetto libero di [@dabestakoh](https://github.com/dabestakoh/ReChord), costruito su [BitChord](https://github.com/kushagrasinghx/BitChord) di Kushagra Singh e collaboratori. Licenza **GNU GPL-3.0**: il codice è pubblico e libero. VitaMemo la installa dal sito ufficiale del progetto, senza modificarla.""",
     },
+    {
+        "id": "orbe",
+        "nome": "Radio Orbe",
+        "link": "https://orberadio.com/",
+        "play": "orbe_play.webp",
+        "play_tondo": False,
+        "targa": "orbe.webp",
+        "targa_proporzioni": "600/422",   # la targa di Radio Orbe è più alta delle altre (scritta su due righe)
+        "bugiardino": """**Radio Orbe** è una radio in diretta da **tutto il mondo**, gratuita, che si usa dal browser: fai girare il **globo terrestre**, tocca un punto e ascolti le stazioni radio di quella zona, dal vivo.
+
+**Principali vantaggi**
+- **Migliaia di stazioni radio** in diretta da ogni paese
+- Si sceglie la radio **esplorando il mappamondo**: un tocco e parte
+- Pulsante **«Sorpréndeme»** («sorprendimi»): sceglie per te una radio a caso
+- **Gratis, senza pubblicità e senza registrazione**
+- Funziona dal telefono e dal computer, senza installare nulla; c'è anche una versione **Lite**, più leggera, per i telefoni meno potenti
+
+**La lingua:** il sito è in **spagnolo**, con il tasto **EN** per passare all'inglese; i comandi sono pochi e si capiscono anche senza leggere.
+
+**Chi l'ha fatta:** Radio Orbe è un progetto di Vibea Studio (vibeastudio.dev); sul sito c'è il pulsante «Apoyar» per sostenerlo con un'offerta libera, se vuoi.""",
+    },
 ]
 
 
@@ -229,8 +250,8 @@ def _dialogo_rechord():
 
 def _ut_blocco(u, compatto=False):
     k = u["id"]
-    larg_play = "min(110px,24vw)" if compatto else "min(190px,52vw)"      # compatto: le tre icone stanno affiancate anche sul telefono
-    larg_targa = "min(150px,27vw)" if compatto else "min(340px,86vw)"
+    larg_play = "min(110px,17vw)" if compatto else "min(190px,52vw)"      # compatto: le quattro icone stanno affiancate anche sul telefono
+    larg_targa = "min(150px,18vw)" if compatto else "min(340px,86vw)"
     corto = "font-size:.68rem" if compatto else "font-size:.8rem"
     play = _ut_uri(u["play"])
     targa = _ut_uri(u["targa"])
@@ -247,7 +268,7 @@ def _ut_blocco(u, compatto=False):
         css += (f".st-key-ut_nome_{k} [data-testid='stButton']{{display:flex;justify-content:center}}"
                 f".st-key-ut_nome_{k} button{{background:url('{targa}') center/contain no-repeat !important;border:0 !important;"
                 "box-shadow:none !important;color:transparent !important;width:" + larg_targa + " !important;height:auto !important;"
-                "aspect-ratio:760/233;min-height:0 !important;padding:0 !important;border-radius:0 !important}"
+                "aspect-ratio:" + u.get("targa_proporzioni", "760/233") + ";min-height:0 !important;padding:0 !important;border-radius:0 !important}"
                 f".st-key-ut_nome_{k} button p{{font-size:0 !important}}")
     css += "</style>"
     st.markdown(css, unsafe_allow_html=True)
@@ -342,7 +363,7 @@ def schermata_utilita():
         _ut_chiama("apf_blocco_utilita")
     with ut_riquadro("compleanni", "🎂", "Compleanni", "Le persone che ami: data, segno, contatti e una candela per chi non c'è più", "#e91e63"):
         _ut_chiama("cp_blocco_utilita")
-    with ut_riquadro("musica", "🎵", "Utilità musicali", "Ascolta musica gratis, senza pubblicità e senza registrarti · ReChord si installa sul telefono Android", "#7b1fa2"):   # sempre l'ULTIMO riquadro della pagina
+    with ut_riquadro("musica", "🎵", "Utilità musicali", "Ascolta musica e radio da tutto il mondo gratis, senza pubblicità e senza registrarti · ReChord si installa sul telefono Android", "#7b1fa2"):   # sempre l'ULTIMO riquadro della pagina
         st.markdown("<style>.st-key-ut_musica_riga [data-testid='stHorizontalBlock']{flex-wrap:nowrap !important;gap:.5rem !important}"
                     ".st-key-ut_musica_riga [data-testid='stColumn']{min-width:0 !important;flex:1 1 0 !important;width:auto !important}</style>", unsafe_allow_html=True)
         with st.container(key="ut_musica_riga"):
