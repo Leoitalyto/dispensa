@@ -95,7 +95,7 @@ if bt:
     v(not at.exception, "la pagina si apre senza errori " + str([str(e.value)[:400] for e in at.exception]))
     testo = " ".join(str(x.value) for x in at.markdown)
     v("Pressione" in testo and "Mammografia" in testo and "Protesi" in testo, "nella pagina ci sono consigli e storia")
-    v(len(at.tabs) == 4, f"quattro schede: {[t.label for t in at.tabs]}")
+    v(len(at.tabs) == 5, f"cinque schede: {[t.label for t in at.tabs]}")
     v("LingSante" in testo, "la spiegazione di LingSante c'è")
     v(any(b.label == "← Torna a Salute" for b in at.button), "si torna a Salute")
 # ---- 3) con l'intelligenza artificiale «accesa»: la spunta del consenso compare in tre schede (prima: StreamlitDuplicateElementKey, 14/12/2026)

@@ -449,6 +449,8 @@ _SCM_IA_REGOLE = ("Sei un assistente sanitario informativo per una famiglia ital
 
 
 def scm_ia_attiva():
+    if _scm_secret("MEDGEMMA_URL") and not _scm_spento("MEDGEMMA"):
+        return True
     try:
         if "il_disponibili" in globals() and il_disponibili(IL_ORDINE_VISTA):
             return True
@@ -470,35 +472,94 @@ def _scm_secret(nome, predef=""):
         return predef
 
 
-def scm_lingsante(istruzioni, testo, immagini=()):
-    """Prima scelta: LingSante (Ant Group) attraverso Hugging Face, se nei Secrets c'è HF_TOKEN e la persona può usare quel servizio.
-    I nomi dei modelli si possono cambiare con LINGSANTE_MODELLO / LINGSANTE_MODELLO_VISTA. Se il modello non è servito o il credito è finito: "" e si passa agli altri."""
+SCM_MEDGEMMA_VISTA = ["google/medgemma-1.5-4b-it", "google/medgemma-27b-it", "google/medgemma-4b-it"]    # Google, licenza Health AI Developer Foundations
+SCM_MEDGEMMA_TESTO = ["google/medgemma-27b-text-it", "google/medgemma-27b-it"]
+SCM_MEDGEMMA_PAGINA = "https://developers.google.com/health-ai-developer-foundations/medgemma"
+
+# CHI RISPONDE A COSA — scelto in automatico secondo la preparazione di ognuno (Leo, 14/12/2026: «stabilisci in automatico quali utilità rispondono a che cosa»).
+#   immagine   radiografie, TAC, risonanze, ecografie, pelle, ECG in foto: MedGemma è addestrato proprio su immagini mediche (radiologia, dermatologia,
+#              oculistica, istologia); poi LingSante air-VL (legge e referta radiografie del torace); poi i servizi generali con la vista; poi Claude.
+#   documento  referti scritti, esami del sangue, ricette in foto: prima si deve LEGGERE bene il testo: LingSante air-VL, poi i lettori generali (DeepSeek, Gemini…,
+#              ottimi a leggere anche a mano), poi MedGemma, poi Claude.
+#   clinico    storia medica, consigli, domande: LingSante-3.1-flash (il migliore nelle conversazioni cliniche, HealthBench Professional 65,7), poi MedGemma testo,
+#              poi Claude, poi i servizi gratuiti.
+#   generale   traduzioni dei nomi dei farmaci e lavori semplici: i servizi gratuiti più veloci, poi Claude.
+#   Interazioni tra farmaci (DDInter), carenze ed equivalenti (AIFA), glicemia ed ECG: NON li fa l'IA, sono banche dati e calcoli (risposte sempre uguali e verificabili).
+SCM_PERCORSI = {"immagine": ["medgemma", "lingsante", "generali", "claude"], "documento": ["lingsante", "generali", "medgemma", "claude"],
+                "clinico": ["lingsante", "medgemma", "claude", "generali"], "generale": ["generali", "claude"]}
+SCM_NOMI_SERVIZI = {"medgemma": "MedGemma (Google)", "lingsante": "LingSante (Ant Group)", "generali": "servizi gratuiti (DeepSeek, Gemini, Mistral, Groq…)", "claude": "Claude (Anthropic)"}
+SCM_COMPITI = {"immagine": "🩻 Radiografie, TAC, risonanze, ecografie, foto della pelle, ECG", "documento": "📄 Referti scritti, esami del sangue, ricette",
+               "clinico": "📖 Storia medica, consigli e domande", "generale": "💊 Nomi dei farmaci e lavori semplici"}
+
+
+def _scm_secret(nome, predef=""):
     try:
-        if "il_disponibili" not in globals() or "huggingface" not in il_disponibili(["huggingface"]):
-            return ""
-        if _scm_secret("LINGSANTE", "si").lower() in ("no", "off", "0", "spento"):
-            return ""
+        return str(st.secrets.get(nome, "") or "").strip() or predef
+    except Exception:
+        return predef
+
+
+def _scm_spento(nome):
+    return _scm_secret(nome, "si").lower() in ("no", "off", "0", "spento", "false")
+
+
+def _scm_openai(base, chiave, modello, istruzioni, testo, immagini=(), timeout=90):
+    """Una domanda a un servizio «compatibile OpenAI». Testo oppure "" (mai errori)."""
+    try:
         import requests as _scm_req
-        modello = _scm_secret("LINGSANTE_MODELLO_VISTA", SCM_LINGSANTE_VISTA) if immagini else _scm_secret("LINGSANTE_MODELLO", SCM_LINGSANTE_TESTO)
         cont = [{"type": "text", "text": testo}] + [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + _scm_b64.b64encode(im).decode()}} for im in list(immagini)[:4]]
-        r = _scm_req.post(il_base("huggingface") + "/chat/completions", timeout=(5, 90), headers={"Authorization": "Bearer " + il_chiave("huggingface"), "Content-Type": "application/json"},
+        r = _scm_req.post(base.rstrip("/") + "/chat/completions", timeout=(5, timeout), headers={"Authorization": "Bearer " + chiave, "Content-Type": "application/json"},
                           json={"model": modello, "temperature": 0.2, "max_tokens": 1600,
                                 "messages": [{"role": "system", "content": istruzioni}, {"role": "user", "content": cont if immagini else testo}]})
         if r.status_code != 200:
             return ""
         t = ((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-        t = _scm_re.sub(r"(?s)<think>.*?</think>", "", str(t)).strip()            # i modelli «che ragionano» scrivono prima il ragionamento
-        return t
+        if isinstance(t, list):
+            t = " ".join(str(x.get("text", "")) for x in t if isinstance(x, dict))
+        t = _scm_re.sub(r"(?s)<think>.*?</think>", "", str(t))                   # i modelli «che ragionano» scrivono prima il ragionamento
+        if "<unused95>" in t:                                                    # MedGemma 27B: «<unused94>thought … <unused95>» prima della risposta
+            t = t.split("<unused95>", 1)[1]
+        return t.strip()
     except Exception:
         return ""
 
 
-def scm_ia(istruzioni, testo, immagini=()):
-    """(risposta, servizio) oppure ("", ""). Le immagini sono JPEG (byte). Non fa mai fallire l'app.
-    Ordine: LingSante (il modello medico di Ant Group, su Hugging Face) → i servizi gratuiti di ia_lettura.py → l'assistente (Anthropic)."""
-    r = scm_lingsante(istruzioni, testo, immagini)
-    if r:
-        return r, "LingSante (Ant Group) · Hugging Face"
+def _scm_hf_ok():
+    try:
+        return "il_disponibili" in globals() and "huggingface" in il_disponibili(["huggingface"])
+    except Exception:
+        return False
+
+
+def scm_lingsante(istruzioni, testo, immagini=()):
+    """LingSante (Ant Group) attraverso Hugging Face, se nei Secrets c'è HF_TOKEN. Nomi dei modelli: LINGSANTE_MODELLO / LINGSANTE_MODELLO_VISTA; spento con LINGSANTE="no"."""
+    if _scm_spento("LINGSANTE") or not _scm_hf_ok():
+        return ""
+    modello = _scm_secret("LINGSANTE_MODELLO_VISTA", SCM_LINGSANTE_VISTA) if immagini else _scm_secret("LINGSANTE_MODELLO", SCM_LINGSANTE_TESTO)
+    return _scm_openai(il_base("huggingface"), il_chiave("huggingface"), modello, istruzioni, testo, immagini)
+
+
+def scm_medgemma(istruzioni, testo, immagini=()):
+    """MedGemma (Google). Due strade: 1) un servizio proprio, se nei Secrets ci sono MEDGEMMA_URL (+ MEDGEMMA_KEY, MEDGEMMA_MODELLO), per esempio
+    un Inference Endpoint di Hugging Face o Google Cloud Model Garden; 2) il router di Hugging Face con HF_TOKEN (dopo aver accettato le condizioni di Google
+    sulla pagina del modello). Spento con MEDGEMMA="no"."""
+    if _scm_spento("MEDGEMMA"):
+        return ""
+    url = _scm_secret("MEDGEMMA_URL")
+    if url:
+        r = _scm_openai(url, _scm_secret("MEDGEMMA_KEY", "x"), _scm_secret("MEDGEMMA_MODELLO", "tgi"), istruzioni, testo, immagini, timeout=120)
+        if r:
+            return r
+    if not _scm_hf_ok():
+        return ""
+    for modello in ([_scm_secret("MEDGEMMA_MODELLO")] if _scm_secret("MEDGEMMA_MODELLO") and not url else []) + (SCM_MEDGEMMA_VISTA if immagini else SCM_MEDGEMMA_TESTO):
+        r = _scm_openai(il_base("huggingface"), il_chiave("huggingface"), modello, istruzioni, testo, immagini)
+        if r:
+            return r
+    return ""
+
+
+def _scm_generali(istruzioni, testo, immagini=()):
     try:
         if "il_disponibili" in globals():
             for prov in il_disponibili(IL_ORDINE_VISTA if immagini else IL_ORDINE_TESTO):
@@ -507,6 +568,10 @@ def scm_ia(istruzioni, testo, immagini=()):
                     return r.strip(), IL_FORNITORI.get(prov, {}).get("nome", prov)
     except Exception:
         pass
+    return "", ""
+
+
+def _scm_claude(istruzioni, testo, immagini=()):
     try:
         if "_ai_chiave" in globals() and _ai_chiave():
             import requests as _scm_req
@@ -514,12 +579,52 @@ def scm_ia(istruzioni, testo, immagini=()):
             r = _scm_req.post(AI_URL, timeout=(5, 60), headers={"x-api-key": _ai_chiave(), "anthropic-version": "2023-06-01", "content-type": "application/json"},
                               json={"model": AI_MODELLO, "max_tokens": 1600, "system": istruzioni, "messages": [{"role": "user", "content": cont}]})
             if r.status_code == 200:
-                t = "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text").strip()
-                if t:
-                    return t, "Claude (Anthropic)"
+                return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text").strip()
     except Exception:
         pass
+    return ""
+
+
+def scm_ia(istruzioni, testo, immagini=(), compito=None):
+    """(risposta, servizio) oppure ("", ""). Le immagini sono JPEG (byte). Non fa mai fallire l'app.
+    Il servizio si sceglie da solo secondo il compito (SCM_PERCORSI): se il primo non risponde, si passa al successivo."""
+    compito = compito or ("immagine" if immagini else "clinico")
+    for servizio in SCM_PERCORSI.get(compito, SCM_PERCORSI["clinico"]):
+        if servizio == "medgemma":
+            r = scm_medgemma(istruzioni, testo, immagini)
+            if r:
+                return r, "MedGemma (Google)"
+        elif servizio == "lingsante":
+            r = scm_lingsante(istruzioni, testo, immagini)
+            if r:
+                return r, "LingSante (Ant Group) · Hugging Face"
+        elif servizio == "generali":
+            r, nome = _scm_generali(istruzioni, testo, immagini)
+            if r:
+                return r, nome
+        elif servizio == "claude":
+            r = _scm_claude(istruzioni, testo, immagini)
+            if r:
+                return r, "Claude (Anthropic)"
     return "", ""
+
+
+def scm_servizi_pronti():
+    """Quali servizi possono rispondere adesso (per la tabella «Chi risponde a cosa»)."""
+    hf = _scm_hf_ok()
+    gen = False
+    try:
+        gen = "il_disponibili" in globals() and bool(il_disponibili(IL_ORDINE_VISTA))
+    except Exception:
+        pass
+    return {"medgemma": not _scm_spento("MEDGEMMA") and (bool(_scm_secret("MEDGEMMA_URL")) or hf), "lingsante": not _scm_spento("LINGSANTE") and hf,
+            "generali": gen, "claude": "_ai_chiave" in globals() and bool(_ai_chiave())}
+
+
+def scm_chi_risponde():
+    """Righe (compito, ordine dei servizi con ✅ se pronti)."""
+    pronti = scm_servizi_pronti()
+    return [(SCM_COMPITI[c], " → ".join(("✅ " if pronti.get(s) else "▫️ ") + SCM_NOMI_SERVIZI[s] for s in ordine)) for c, ordine in SCM_PERCORSI.items()]
 
 
 def _scm_anonimo(testo, nome):
@@ -613,7 +718,7 @@ def _scm_tab_storia(f, p, pid):
         if st.button("🔄 Spiegami la storia e i consigli", key=f"scm_ia_storia_{pid}", type="primary", width="stretch"):
             with st.spinner("Leggo la storia…"):
                 r, serv = scm_ia(_SCM_IA_REGOLE + " Struttura: 1) La storia in breve (5-8 righe) 2) Cosa tenere d'occhio 3) Controlli e domande da fare al medico 4) Abitudini utili.",
-                                 ctx)
+                                 ctx, compito="clinico")
             if r and "_sp_salva_profilo" in globals():
                 _sp_salva_profilo(pid, lambda pr, t=r, s=serv, h=_scm_impronta(ctx): pr.__setitem__("sp", dict(pr.get("sp") or {}, consigli_ai={"testo": t, "servizio": s, "il": _scm_oggi().isoformat(), "hash": h})), "Salute: consigli")
                 st.rerun()
@@ -626,6 +731,9 @@ def _scm_tab_storia(f, p, pid):
 _SCM_TIPI_IMG = {"🩻 Radiografia, TAC, risonanza o ecografia (le immagini)": "un'immagine diagnostica (radiografia, TAC, risonanza o ecografia)",
                  "📄 Referto scritto (radiologo, visita, dimissione…)": "un referto medico scritto", "🧪 Esami del sangue o delle urine": "gli esiti di esami di laboratorio",
                  "❤️ Elettrocardiogramma (foto o PDF del tracciato)": "un elettrocardiogramma", "💊 Ricetta o foglio di terapia": "una ricetta o un foglio di terapia"}
+
+
+_SCM_COMPITO_IMG = {k: ("immagine" if k.startswith(("🩻", "❤️")) else "documento") for k in _SCM_TIPI_IMG}
 
 
 def _scm_tab_immagini(f, p, pid):
@@ -680,7 +788,7 @@ def _scm_tab_immagini(f, p, pid):
             istr = (_SCM_IA_REGOLE + f" Ti viene mostrato {_SCM_TIPI_IMG[tipo]}. Struttura: 1) Che cos'è (esame, parte del corpo, data se leggibile) 2) Cosa dice o cosa si vede, in parole semplici "
                     "(per un'immagine senza referto: descrivi solo ciò che si vede con certezza e di' chiaramente che la lettura spetta al radiologo) 3) Le parole difficili spiegate "
                     "4) I valori fuori dai limiti, se ci sono 5) Cosa chiedere al medico. Non scrivere nomi, codici fiscali o indirizzi che vedi nel documento.")
-            r, serv = scm_ia(istr, ("Domanda della famiglia: " + domanda.strip()) if domanda.strip() else "Spiegami questo documento.", imm[:4])
+            r, serv = scm_ia(istr, ("Domanda della famiglia: " + domanda.strip()) if domanda.strip() else "Spiegami questo documento.", imm[:4], compito=_SCM_COMPITO_IMG.get(tipo, "documento"))
         if r:
             st.session_state[f"scm_img_ris_{pid}"] = {"testo": r, "servizio": serv, "file": nome}
         else:
@@ -793,9 +901,9 @@ def _scm_tab_segnali(f, p, pid):
                     "(che sta online con poca memoria); qui l'app usa gli stessi tipi di segnale con calcoli leggeri e con le **misure cliniche riconosciute** "
                     "(tempo nel range della glicemia, battiti e regolarità del ritmo). LingSante-Pulse non legge le radiografie: per quelle l'app usa l'intelligenza artificiale "
                     "della scheda «🩻 Radiografie e referti».")
-        st.markdown(f"Per le spiegazioni scritte e le radiografie l'app prova per primo **LingSante**, il modello medico di Ant Group ([guida]({SCM_LINGSANTE_GUIDA})): "
+        st.markdown(f"Per le spiegazioni scritte e le radiografie l'app sceglie da sola fra **MedGemma** (Google, per le immagini mediche) e **LingSante**, il modello medico di Ant Group ([guida]({SCM_LINGSANTE_GUIDA})): "
                     "**LingSante-3.1-flash** per il testo e **LingSante-3.1-air-VL** per le immagini, attraverso Hugging Face (serve `HF_TOKEN` nei Secrets). "
-                    f"Se non risponde, usa gli altri servizi. Puoi anche provarlo a mano su [HuggingChat]({SCM_LINGSANTE_CHAT}), **solo con casi inventati**.")
+                    f"Vedi «🧭 Chi risponde a cosa» in fondo alla pagina. Puoi anche provare LingSante a mano su [HuggingChat]({SCM_LINGSANTE_CHAT}), **solo con casi inventati**.")
 
 
 def _scm_tab_chiedi(f, p, pid):
@@ -810,7 +918,7 @@ def _scm_tab_chiedi(f, p, pid):
         if st.button("💬 Chiedi", key=f"scm_dom_go_{pid}", type="primary", width="stretch", disabled=not dom.strip()):
             ctx = scm_contesto_anonimo(f, pid) if usa else "(La famiglia non ha dato il consenso a usare i dati della persona: rispondi in generale.)"
             with st.spinner("Ci penso…"):
-                r, serv = scm_ia(_SCM_IA_REGOLE, ctx + "\n\nDOMANDA: " + _scm_anonimo(dom.strip(), p.get("nome", "")))
+                r, serv = scm_ia(_SCM_IA_REGOLE, ctx + "\n\nDOMANDA: " + _scm_anonimo(dom.strip(), p.get("nome", "")), compito="clinico")
             st.session_state[f"scm_dom_ris_{pid}"] = {"d": dom.strip(), "r": r, "s": serv}
         ris = st.session_state.get(f"scm_dom_ris_{pid}")
         if ris:
@@ -830,12 +938,26 @@ def scm_pagina(pid):
     f, p = _sp_intestazione("💡 Consigli e informazioni", pid)
     st.markdown(_SCM_CSS, unsafe_allow_html=True)
     st.markdown(_SCM_AVVISO)
-    t1, t2, t3, t4 = st.tabs(["📖 Storia", "🩻 Referti", "📈 Glicemia e cuore", "💬 Chiedi"])
-    with t1:
+    nomi = ["📖 Storia", "🩻 Referti"] + (["💊 Farmaci"] if "sfi_tab" in globals() else []) + ["📈 Glicemia", "💬 Chiedi"]
+    schede = dict(zip(nomi, st.tabs(nomi)))
+    with schede["📖 Storia"]:
         _scm_tab_storia(f, p, pid)
-    with t2:
+    with schede["🩻 Referti"]:
         _scm_tab_immagini(f, p, pid)
-    with t3:
+    if "💊 Farmaci" in schede:
+        with schede["💊 Farmaci"]:
+            try:
+                sfi_tab(f, p, pid)
+            except Exception as e_:
+                st.warning(f"Questa parte adesso non funziona ({type(e_).__name__}): le altre schede sì.")
+    with schede["📈 Glicemia"]:
         _scm_tab_segnali(f, p, pid)
-    with t4:
+    with schede["💬 Chiedi"]:
         _scm_tab_chiedi(f, p, pid)
+    with st.expander("🧭 Chi risponde a cosa (scelto in automatico)"):
+        st.caption("Per ogni domanda l'app sceglie il servizio più preparato; se non risponde passa al successivo. ✅ = pronto adesso, ▫️ = manca la chiave o non risponde.")
+        for compito, ordine in scm_chi_risponde():
+            st.markdown(f"**{compito}**  \n{ordine}")
+        st.markdown("**💊 Interazioni, carenze, equivalenti** · banche dati DDInter 2.0 e AIFA (non l'IA)  \n**📈 Glicemia ed ECG** · calcoli dell'app (non l'IA)")
+        st.caption(f"MedGemma ([Google]({SCM_MEDGEMMA_PAGINA})) e LingSante ([guida]({SCM_LINGSANTE_GUIDA})) passano da Hugging Face con HF_TOKEN nei Secrets; "
+                   "per MedGemma si può anche indicare un servizio proprio con MEDGEMMA_URL, MEDGEMMA_KEY e MEDGEMMA_MODELLO.")
