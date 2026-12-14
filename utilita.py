@@ -180,6 +180,29 @@ RC_APRI = ("intent://#Intent;action=android.intent.action.MAIN;category=android.
            f"package={RC_PACCHETTO};S.browser_fallback_url=https%3A%2F%2Fgithub.com%2Fdabestakoh%2FReChord%2Freleases%2Flatest;end")
 
 
+# Online VitaMemo sta in una finestra (iframe) dentro la pagina di Streamlit Cloud: un link «intent://» aperto lì dentro
+# fa vedere la faccina triste di Chrome, e in una scheda nuova una pagina vuota (Leo, 14/12/2026). Android apre un'app
+# solo se è la PAGINA PRINCIPALE a seguire il link, toccato dalla persona. Questo script, al tocco su un link «intent:»,
+# crea lo stesso link nella pagina principale (è dello stesso sito, quindi raggiungibile) e lo segue da lì.
+RC_INTENT_JS = ("(function(){if(window.__rcIntentOK)return;window.__rcIntentOK=1;"
+                "document.addEventListener('click',function(ev){var a=ev.target&&ev.target.closest?ev.target.closest('a[href^=\"intent:\"]'):null;"
+                "if(!a)return;var T=null;try{if(window.top&&window.top!==window&&window.top.document)T=window.top}catch(e){T=null}"
+                "if(!T)return;ev.preventDefault();ev.stopPropagation();"
+                "try{var b=T.document.createElement('a');b.href=a.getAttribute('href');b.target='_self';b.style.display='none';"
+                "T.document.body.appendChild(b);b.click();setTimeout(function(){try{b.remove()}catch(e){}},2000);}"
+                "catch(e){try{T.location.href=a.getAttribute('href')}catch(e2){window.location.href=a.getAttribute('href')}}},true);})();")
+
+
+def rc_apri_app_js():
+    """Fa funzionare i link che aprono un'app del telefono (intent://) anche dentro la finestra di Streamlit Cloud."""
+    f = globals().get("_inietta")
+    if callable(f):
+        try:
+            f(RC_INTENT_JS)
+        except Exception:
+            pass
+
+
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
 def _rc_ultima_versione():
     """L'ultima versione pubblicata di ReChord (dal sito ufficiale su GitHub): (nome versione, link diretto all'APK «universale»)."""
@@ -222,10 +245,12 @@ def _dialogo_rechord():
 
     if android:
         st.markdown("#### ▶️ È già installata?")
-        st.markdown(f"<a href='{RC_APRI}' target='_self' style='display:block;text-align:center;padding:12px;border-radius:14px;font-weight:800;"
+        st.markdown(f"<a href='{RC_APRI}' target='_top' style='display:block;text-align:center;padding:12px;border-radius:14px;font-weight:800;"
                     "text-decoration:none;color:#fff;background:linear-gradient(90deg,#8b5cf6,#d946ef,#f43f5e)'>▶️ Apri ReChord</a>",
                     unsafe_allow_html=True)
-        st.caption("Se non è ancora installata, si apre la pagina da cui scaricarla.")
+        st.caption("Se non è ancora installata, si apre la pagina da cui scaricarla. Se non succede nulla, aprila dalle app del telefono: "
+                   "l'icona si chiama **ReChord**.")
+        rc_apri_app_js()
 
     st.markdown("#### 📲 Installala (una volta sola)")
     if apk:
