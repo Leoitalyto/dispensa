@@ -2853,10 +2853,11 @@ def _ca_avvia_trasferimento():
               "var s=P.document.createElement('script');s.textContent=" + json.dumps(_CA_JS_PDF) + ";P.document.head.appendChild(s);})();</script>")
     if "pn_inietta_una_volta" in globals():
         return pn_inietta_una_volta("trasferimento", "1", pagina)
-    try:
-        st.html(pagina, unsafe_allow_javascript=True)
-    except Exception:
-        pass
+    if "_vm_html_serve" not in globals() or _vm_html_serve(pagina):                                          # VELOCITÀ (14/12/2026): se st.html toglierebbe lo script, non lo si manda per niente
+        try:
+            st.html(pagina, unsafe_allow_javascript=True)
+        except Exception:
+            pass
     try:
         if hasattr(st, "iframe"):
             st.iframe(pagina, height=1)
@@ -3057,10 +3058,11 @@ def _ca_scorri_a(ancora, ident):
     codice = ("var a=0;function v(){var P=window;try{var d=window.parent.document;if(d&&d.querySelector('[data-testid=\"stApp\"],.stApp'))P=window.parent}catch(e){}"
               "var e=P.document.getElementById(" + json.dumps(ancora) + ");if(e){e.scrollIntoView({behavior:'smooth',block:'start'});}else if(a++<12){setTimeout(v,300)}}setTimeout(v,350);")
     pagina = "<script>(function(){" + codice + "})();</script>"
-    try:
-        st.html(pagina, unsafe_allow_javascript=True)
-    except Exception:
-        pass
+    if "_vm_html_serve" not in globals() or _vm_html_serve(pagina):                                          # VELOCITÀ (14/12/2026): se st.html toglierebbe lo script, non lo si manda per niente
+        try:
+            st.html(pagina, unsafe_allow_javascript=True)
+        except Exception:
+            pass
     try:
         if hasattr(st, "iframe"):
             st.iframe(pagina, height=1)

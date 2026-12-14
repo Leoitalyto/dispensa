@@ -281,10 +281,11 @@ def pn_inietta_una_volta(chiave, versione, pagina):
     if st.session_state.get("_inj_" + chiave) == versione:
         return
     st.session_state["_inj_" + chiave] = versione
-    try:
-        st.html(pagina, unsafe_allow_javascript=True)
-    except Exception:
-        pass
+    if "_vm_html_serve" not in globals() or _vm_html_serve(pagina):                                          # VELOCITÀ (14/12/2026): se st.html toglierebbe lo script, non lo si manda per niente
+        try:
+            st.html(pagina, unsafe_allow_javascript=True)
+        except Exception:
+            pass
     try:
         if hasattr(st, "iframe"):
             st.iframe(pagina, height=1)
