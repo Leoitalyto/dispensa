@@ -3362,6 +3362,10 @@ def _ca_posta_riquadro(c):
                 nome_, mime_, dati_ = car[0]
                 st.session_state["ca_bozza_in"] = {"nome": nome_, "mime": _ca_mime(nome_, mime_, dati_), "dati": dati_, "link": "", "file_id": it["file_id"], "posta_id": it["id"]}
                 st.session_state.pop("ca_bozza", None)
+                g_ = st.session_state.get('ca_giro', 0)
+                for k_ in (f"ca_allega_{g_}", f"ca_allega_off_{g_}", f"ca_scelgo_io_{g_}"):          # vale solo il pulsante toccato adesso
+                    st.session_state.pop(k_, None)
+                st.session_state["ca_fin_resta"] = True                                                # la finestra si riapre anche se questo file era già stato aperto (17/12/2026)
                 if allega:
                     st.session_state[f"ca_allega_{st.session_state.get('ca_giro', 0)}"] = True                      # si apre subito la ricerca della fattura a cui allegarlo
                 if scelgo_io:
@@ -3807,7 +3811,8 @@ def _ca_flusso_documento(c, beni, n, up, bol_att=None, man_att=None, lavoro=Fals
             st.dialog(titolo, width="large")(_finestra)()
         except TypeError:
             st.dialog(titolo)(_finestra)()
-    if st.session_state.get("ca_fin_chiave") != chiave:
+    resta = st.session_state.pop("ca_fin_resta", False)                                        # un pulsante ha chiesto di (ri)aprirla: «🔗 Allega…», «📖 Leggi e archivia»…
+    if st.session_state.get("ca_fin_chiave") != chiave or resta:
         st.session_state["ca_fin_chiave"] = chiave                                              # si apre da sola una volta per ogni file
         _apri()
     else:
@@ -3923,7 +3928,7 @@ def _ca_flusso_documento_corpo(c, beni, n, up, bol_att=None, man_att=None, lavor
                 q1, q2, q3 = st.columns(3, gap="small")
                 if q1.button("📥 Archivia lo stesso", key=f"ca_dup_si_{n}", width="stretch"):
                     st.session_state[f"ca_dup_ok_{n}"] = True
-                    st.rerun()
+                    _ca_ridisegna_finestra()
                 if q2.button("✏️ Apri quello già presente", key=f"ca_dup_apri_{n}", width="stretch"):
                     st.session_state["ca_correggi"] = doppi[0][0]["id"]
                     for k_ in ("ca_bozza", "ca_bozza_in"):
@@ -3949,7 +3954,8 @@ def _ca_flusso_documento_corpo(c, beni, n, up, bol_att=None, man_att=None, lavor
             elif not bloccato and docs_c and not lavoro:
                 if st.button("🔗 Allega a una fattura già inserita", key=f"ca_allega_apri_{n}", width="stretch", help="Cerchi la fattura per nome dell'ente e le allegli questo file come ricevuta di pagamento."):
                     st.session_state[f"ca_allega_{n}"] = True
-                    st.rerun()
+                    st.session_state.pop(f"ca_allega_off_{n}", None)
+                    _ca_ridisegna_finestra()
             cand = ca_candidate_bollette(docs_c, ric["campi"])
             esatte = [x for x in cand if x["esatto"]]
             # ---- non so dove metterlo? Te lo chiedo (17/12/2026: niente più documenti buttati in «Altro» o letti come fattura a caso)
@@ -3989,7 +3995,7 @@ def _ca_flusso_documento_corpo(c, beni, n, up, bol_att=None, man_att=None, lavor
                         st.error(f"Non sono riuscito a salvare: {e}")
                 if q2.button("✋ Scelgo io (modulo completo)", key=f"ca_q_io_{n}", width="stretch"):
                     st.session_state[f"ca_scelgo_io_{n}"] = True
-                    st.rerun()
+                    _ca_ridisegna_finestra()
                 if st.button("✖ Scarta", key="ca_scarta_q", width="stretch"):
                     if sorgente.get("posta_id") and "_ca_posta_togli" in globals():
                         _ca_posta_togli(sorgente["posta_id"], cancella_file=True)
