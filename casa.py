@@ -30,7 +30,7 @@ import streamlit as st
 
 CA_TIPI = ["Manuale d'uso", "Manuale di installazione", "Manuale di manutenzione", "Scheda tecnica", "Certificato di garanzia", "Libretto di impianto",
            "Dichiarazione di conformità", "Istruzioni di montaggio", "Fattura o scontrino", "Documentazione di un intervento",
-           "Bolletta o fattura", "Contratto", "Polizza assicurativa", "Ricevuta di pagamento", "Lettera o comunicazione", "Busta paga", "Certificazione Unica (CU)", "Documento INPS", "Altro"]
+           "Bolletta o fattura", "Contratto", "Polizza assicurativa", "Ricevuta di pagamento", "Verbale o convocazione di assemblea", "Lettera o comunicazione", "Busta paga", "Certificazione Unica (CU)", "Documento INPS", "Altro"]
 _CA_TIPI_LAVORO = ("Busta paga", "Certificazione Unica (CU)", "Documento INPS")                      # stanno nella sezione LAVORO, non in Casa
 _CA_TIPI_MANUALI = {"Manuale d'uso", "Manuale di installazione", "Manuale di manutenzione", "Scheda tecnica", "Certificato di garanzia", "Libretto di impianto", "Dichiarazione di conformità", "Istruzioni di montaggio"}
 CA_LINGUE = {"it": "Italiano", "en": "Inglese", "de": "Tedesco", "fr": "Francese", "es": "Spagnolo", "": "Non so"}
@@ -1392,6 +1392,14 @@ def _ca_scelta_allega(sorgente, sha, ric, bozza, n, docs):
     if a2.button("📂 Non è una ricevuta: scelgo io dove metterlo", key=f"ca_allega_no_{n}", width="stretch"):
         st.session_state.pop(f"ca_allega_{n}", None)
         st.session_state[f"ca_allega_off_{n}"] = True
+        _ca_ridisegna_finestra()
+
+
+def _ca_ridisegna_finestra():
+    """Ridisegna solo la finestra in cui si è (così non si chiude e non va riaperta); fuori da una finestra, tutta la pagina."""
+    try:
+        st.rerun(scope="fragment")
+    except Exception:
         st.rerun()
 
 
@@ -1400,9 +1408,85 @@ def _ca_etichetta_bolletta(b):
                                   _ca_data_it(b.get("data_doc")) if b.get("data_doc") else "") if x)
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# DOVE VA UN DOCUMENTO (richiesta di Leo, 17/12/2026: SORIS e Poste finiti in «Altro», un verbale di assemblea letto come fattura).
+# 1) le regole che hai insegnato tu («📂 Sposta in…» → «Ricorda»): c["posti_enti"] = {chiave dell'ente: argomento}; vincono sempre;
+# 2) gli enti che si riconoscono dal nome (SORIS = TARI di Torino, «Condominio …» e gli amministratori, PosteMobile…), solo se il testo non ha deciso;
+# 3) se resta il dubbio, l'app CHIEDE dove metterlo (non lo butta in «Altro»). Un documento spostato a mano ha posto_scelto e non si tocca più.
+# ---------------------------------------------------------------------------------------------------------------------
+_CA_POSTO_ENTI = [
+    (r"\bsoris\b", "Rifiuti (TARI)"),                                                                # SORIS S.p.A.: riscossione della TARI per Torino
+    (r"\bamiat\b|iren ambiente|igiene urbana|\btari\b|tassa rifiuti|tariffa rifiuti", "Rifiuti (TARI)"),
+    (r"\bcondomini[oa]\b|\bcondominial|\bsupercondominio\b", "Condominio"),
+    (r"amministrazion[ei]\s+(?:di\s+)?(?:stabili|immobili|condomin)|amministrator[ei]\s+(?:di\s+)?(?:stabili|condomin)|\bstudio\s+(?:di\s+)?amministrazion", "Condominio"),
+    (r"\bposte\s*mobile\b|\bposte\s+italiane\b|^poste\b|\btim\b|telecom italia|vodafone|wind\s*tre|\biliad\b|fastweb|tiscali|\bsky\b|linkem|\beolo\b|\bho\.?\s*mobile\b|\bkena\b|very mobile|\bcoopvoce\b", "Telefono e Internet"),
+    (r"\bsmat\b|acquedotto|servizio idrico|publiacqua|abbanoa|acea ato", "Acqua"),
+    (r"agenzia delle entrate|\bf24\b|\bimu\b|canone rai", "Tasse e imposte"),
+    (r"assicurazion|\bpolizza\b|unipol|generali italia|allianz|reale mutua|genertel|\blinear\b|\bzurich\b|\baxa\b", "Assicurazioni"),
+]
+_CA_RE_VERBALE = (r"verbale\s+(?:di\s+|dell[a\W]\s*)?(?:riunione\s+(?:di\s+|dell[a\W]\s*)?)?assemblea|convocazione\s+(?:di\s+|dell[a\W]\s*)?assemblea|"
+                  r"avviso\s+di\s+convocazione|assemblea\s+(?:ordinaria|straordinaria)\b[\s\S]{0,400}ordine\s+del\s+giorno")
+
+
+def ca_chiave_ente(ente):
+    """«SORIS S.p.A.» e «Soris spa» → «soris»: la stessa azienda scritta in modi diversi."""
+    t = _ca_norm(str(ente or ""))
+    t = re.sub(r"\b(?:s\.?\s?p\.?\s?a|s\.?\s?r\.?\s?l|s\.?\s?a\.?\s?s|s\.?\s?n\.?\s?c|soc(?:ieta)?|coop(?:erativa)?|& ?c|e c)\b\.?", " ", t)
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", t)).strip()
+
+
+def ca_posto_da_ente(ente, regole=None):
+    """(argomento, perché) per un ente: prima le regole insegnate da te, poi quelle che conosce l'app. ("", "") se non si sa."""
+    k = ca_chiave_ente(ente)
+    if not k:
+        return "", ""
+    for kk, arg in (regole or {}).items():
+        if arg in CA_ARGOMENTI and kk and (k == kk or (min(len(k), len(kk)) >= 5 and (k.startswith(kk) or kk.startswith(k)))):
+            return arg, "regola tua"
+    for rx, arg in _CA_POSTO_ENTI:
+        if re.search(rx, k):
+            return arg, "ente conosciuto"
+    return "", ""
+
+
+def ca_posto_dubbio(campi):
+    """True se l'app non sa con sicurezza dove mettere il documento (argomento vuoto, «Altro» o poco sicuro; tipo sconosciuto)."""
+    g = lambda k: (campi.get(k) or {}) if isinstance(campi.get(k), dict) else {"valore": campi.get(k) or ""}
+    a, t = g("argomento"), g("tipo")
+    if a.get("fonte") in ("scelto da te", "regola tua"):
+        return False
+    return (a.get("valore") in ("", None, "Altro") or a.get("affidabilita") == "bassa" or not t.get("valore") or t.get("affidabilita") == "bassa")
+
+
+def ca_sistema_posto(campi, regole=None, testo=""):
+    """Dopo la lettura (e l'IA): applica le regole dell'ente e i controlli. Cambia «campi» sul posto."""
+    g = lambda k: (campi.get(k) or {}).get("valore", "") if isinstance(campi.get(k), dict) else ""
+    ente, arg, tipo = g("ente"), g("argomento"), g("tipo")
+    if tipo in _CA_TIPI_LAVORO:
+        return campi
+    p, perche = ca_posto_da_ente(ente, regole)
+    if p and perche == "regola tua":
+        campi["argomento"] = {"valore": p, "affidabilita": "alta", "fonte": "regola tua"}
+    elif p and (arg in ("", "Altro") or (campi.get("argomento") or {}).get("affidabilita") == "bassa"):
+        campi["argomento"] = {"valore": p, "affidabilita": "alta", "fonte": "ente conosciuto"}
+    # «Bolletta o fattura» senza nessun importo da pagare non è credibile (il verbale di assemblea del 14/12/2026): si chiede
+    if tipo == "Bolletta o fattura" and not g("importo") and not re.search(_CA_RE_IMPORTO, testo or ""):
+        campi["tipo"] = dict(campi.get("tipo") or {}, affidabilita="bassa")
+    return campi
+
+
 def _ca_argomento_di(d):
-    """L'argomento di un documento, anche vecchio (archiviato prima che esistesse questo campo)."""
+    """L'argomento di un documento, anche vecchio (archiviato prima che esistesse questo campo). Un documento rimasto in «Altro» (e non messo lì da te)
+    va dove dice il suo ente: SORIS → TARI, «Condominio …» → Condominio, Poste → Telefono e Internet."""
     a = d.get("argomento")
+    if a in CA_ARGOMENTI and (a != "Altro" or d.get("posto_scelto")):
+        return a
+    if d.get("tipo") == "Verbale o convocazione di assemblea":
+        return "Condominio"
+    if d.get("tipo") not in _CA_TIPI_LAVORO:
+        p, _ = ca_posto_da_ente(d.get("ente") or d.get("titolo"))
+        if p:
+            return p
     if a in CA_ARGOMENTI:
         return a
     return "Acquisti e garanzie" if d.get("tipo") == "Fattura o scontrino" else ("Manuali e istruzioni" if d.get("tipo") in _CA_TIPI_MANUALI else "Altro")
@@ -1564,8 +1648,26 @@ def ca_riconosci(nome, mime, dati, testo=None, info=None):
             cu_ = ca_leggi_cu(testo, info.get("testo_p1") or "", stem, parole=ca_parole_posizionate(nome, mime, dati, pagine=4)) or cu_
         except Exception:
             pass
-    ut = ca_leggi_utenza(testo, info.get("testo_p1") or "", stem) if (testo and not bp["e_busta"] and not cu_["e_cu"]) else {"e_utenza": False, "campi": {}}
-    if bp["e_busta"]:
+    e_verbale = bool(testo) and not bp["e_busta"] and not cu_["e_cu"] and bool(re.search(_CA_RE_VERBALE, _ca_norm((testo or "")[:5000] + " " + stem)))
+    ut = ca_leggi_utenza(testo, info.get("testo_p1") or "", stem) if (testo and not bp["e_busta"] and not cu_["e_cu"] and not e_verbale) else {"e_utenza": False, "campi": {}}
+    if e_verbale:                                                                              # verbale o convocazione di assemblea: NON è una fattura
+        campi = {}
+        tn_v = _ca_norm(testo)
+        metti("tipo", "Verbale o convocazione di assemblea", "alta", "testo")
+        metti("argomento", "Condominio" if re.search(r"condomin|millesim|amministrator", tn_v) else "", "alta", "testo")
+        mc = re.search(r"\b(Condominio\s+[A-Za-zÀ-ÿ0-9][^\n]{3,50})", testo, re.I)
+        if mc:
+            metti("ente", re.sub(r"\s+", " ", mc.group(1)).strip(" -–,."), "media", "testo")
+        md = re.search(r"\b(?:oggi|in data|il giorno|addi|addì)\s*,?\s*(?:il\s+)?(" + _CA_RE_DATA + ")", testo, re.I)
+        dd = _ca_data_da_match(re.search(_CA_RE_DATA, md.group(1))) if md else None
+        if dd:
+            metti("data_doc", dd.isoformat(), "alta", "testo")
+        else:
+            dd, fonte_d, aff_d = ca_data(testo, info.get("data_meta"))
+            metti("data_doc", dd.isoformat() if dd else "", aff_d, fonte_d)
+        lingua, aff = ca_lingua(testo)
+        metti("lingua", lingua, aff, "testo")
+    elif bp["e_busta"]:
         campi = {}
         for k, v_ in bp["campi"].items():
             metti(k, v_["valore"], v_["affidabilita"], v_["fonte"])
@@ -1630,6 +1732,12 @@ def ca_proponi_bene(beni, campi):
 CA_AI_CAMPI = ("tipo", "argomento", "categoria", "sottocategoria", "marca", "modello", "seriale", "lingua", "data_doc", "ente", "numero_doc", "importo", "scadenza_doc", "periodo_da", "periodo_a")
 
 
+CA_REGOLE_IA = ("COME CLASSIFICARE: «Bolletta o fattura» solo se il documento chiede di pagare un importo a un fornitore (totale da pagare, scadenza). "
+                "Un verbale, una convocazione o un ordine del giorno di assemblea è «Verbale o convocazione di assemblea» (argomento Condominio se è di un condominio), anche se parla di spese o preventivi. "
+                "Una ricevuta, un bonifico o un pagamento già fatto è «Ricevuta di pagamento». Argomento: SORIS (Torino) = Rifiuti (TARI); pagamenti, rate, riscaldamento e lettere "
+                "del condominio o dell'amministratore = Condominio; PosteMobile e Poste Italiane per SIM, telefono o internet = Telefono e Internet. Se non sei sicuro, lascia vuoto: non inventare.")
+
+
 def ca_ai_classifica(testo, base=None, sorgente=None):
     """Migliora la lettura con l'intelligenza artificiale: i servizi gratuiti (ia_lettura.py, con le foto se il documento è una scansione) oppure la chiave
     dell'assistente. Ritorna un dizionario o None."""
@@ -1637,7 +1745,7 @@ def ca_ai_classifica(testo, base=None, sorgente=None):
         _t_loc = (((base or {}).get("campi") or {}).get("tipo") or {}) if isinstance((base or {}).get("campi"), dict) else {}
         _atteso = (_t_loc.get("valore") or "") if _t_loc.get("affidabilita") == "alta" else ""         # solo se la lettura locale è sicura: allora la scheda parte subito
         r = lu_leggi([(sorgente.get("nome") or "doc", sorgente.get("mime") or "", sorgente["dati"])], "casa", [t for t in CA_TIPI if t not in _CA_TIPI_LAVORO],
-                     LU_SEZIONI["casa"]["contesto"], testo=testo, tipo_atteso=str(_atteso))
+                     LU_SEZIONI["casa"]["contesto"], testo=testo, tipo_atteso=str(_atteso), memoria=CA_REGOLE_IA)
         if r:
             d = {k: v for k, v in (r.get("campi") or {}).items() if k not in (r.get("problemi") or {})}
             if r.get("tipo"):
@@ -1656,7 +1764,7 @@ def ca_ai_classifica(testo, base=None, sorgente=None):
                  "importo": "importo totale da pagare, es. 85,40", "scadenza_doc": "data di scadenza del pagamento AAAA-MM-GG", "periodo_da": "inizio periodo fatturato AAAA-MM-GG",
                  "periodo_a": "fine periodo fatturato AAAA-MM-GG"}
         d, fonti = il_leggi_campi("un documento di CASA (bolletta, fattura, manuale d'uso, garanzia, polizza, contratto, ricevuta…)", campi, testo=testo, immagini=immagini,
-                                  quante=2 if immagini else 1, critici=("tipo",))
+                                  quante=2 if immagini else 1, critici=("tipo",), regole=CA_REGOLE_IA)
         if d:
             d.pop("_dubbi", None)
             d["_fonte"] = "IA: " + (il_nomi_fonti(fonti) if "il_nomi_fonti" in globals() else ", ".join(fonti))
@@ -1687,7 +1795,7 @@ def ca_ai_classifica(testo, base=None, sorgente=None):
 _CAMPI_BENE = ("nome", "categoria", "sottocategoria", "marca", "modello", "seriale", "stanza", "acquisto", "garanzia_fino", "note")
 _CAMPI_DOC = ("tipo", "titolo", "argomento", "ente", "importo", "numero_doc", "scadenza_doc", "periodo_da", "periodo_a", "codice_cliente", "codice_fornitura",
               "categoria", "sottocategoria", "marca", "modello", "seriale", "data_doc", "lingua", "bene_id", "collegato_a", "pagata_il", "modo_pagamento", "nota_pagamento",
-              "consumo", "unita_consumo", "competenza", "mensilita", "netto", "lordo", "trattenute", "voci", "manutenzione_id", "link", "note",
+              "consumo", "unita_consumo", "competenza", "mensilita", "netto", "lordo", "trattenute", "voci", "manutenzione_id", "link", "note", "posto_scelto",
               "cu_anno", "cu_anno_imposta", "cu_reddito", "cu_ritenute", "cu_add_reg", "cu_add_com", "inps_tipo", "lavoro_id")
 _CAMPI_CONTROLLATI = ("tipo", "argomento", "ente", "importo", "numero_doc", "scadenza_doc", "periodo_da", "periodo_a", "codice_cliente", "codice_fornitura", "modo_pagamento", "consumo", "unita_consumo",
                       "competenza", "mensilita", "netto", "lordo", "trattenute", "cu_anno", "cu_anno_imposta", "cu_reddito", "cu_ritenute", "cu_add_reg", "cu_add_com", "inps_tipo",
@@ -2522,6 +2630,10 @@ def _ca_riga_documento(d, beni_nomi, pre="", docs=None):
         st.rerun()
     if b4.button("🗑️ Elimina", key=f"ca_del_{k}", width="stretch"):
         _ca_finestra_elimina_doc(d)
+    if d.get("tipo") not in _CA_TIPI_LAVORO and not (d.get("collegato_a") and docs is None):
+        if st.button(f"📂 Sposta in un altro posto (ora: {_CA_ICONE_ARG.get(_ca_argomento_di(d), '')} {_ca_argomento_di(d)})", key=f"ca_sposta_{k}", width="stretch",
+                     help="Se è finito nel posto sbagliato: scegli dove va. Puoi spostare insieme tutti i documenti dello stesso ente e far ricordare la scelta per i prossimi."):
+            _ca_dlg_sposta(d)
     if caricato and aperto:
         _ca_anteprima(*caricato[0])
     if stato_p and docs is not None:
@@ -2540,6 +2652,54 @@ def _ca_riga_documento(d, beni_nomi, pre="", docs=None):
         st.caption(f"Confermato da {conf.get('da', '')} il {_ca_data_it(conf.get('il'))}" + (f" · corretti: {', '.join(conf['modificati'])}" if conf.get("modificati") else " · nessuna correzione"))
 
 
+def ca_sposta_documenti(c, did, argomento, tutti_ente=True, ricorda=True):
+    """Sposta un documento (e, se vuoi, tutti quelli dello stesso ente, con le loro ricevute) in «argomento» e ricorda la scelta. Ritorna quanti ne ha spostati."""
+    docs = c.get("documenti", [])
+    d = next((x for x in docs if x.get("id") == did), None)
+    if d is None or argomento not in CA_ARGOMENTI:
+        return 0
+    k = ca_chiave_ente(_ca_ente_di(d) if (d.get("ente") or d.get("marca")) else "")
+    scelti = {d["id"]}
+    if tutti_ente and k:
+        scelti |= {x["id"] for x in docs if x.get("id") and x.get("tipo") not in _CA_TIPI_LAVORO and ca_chiave_ente(x.get("ente") or x.get("marca")) == k}
+    scelti |= {x["id"] for x in docs if x.get("collegato_a") in scelti and x.get("id")}           # le ricevute seguono la loro bolletta
+    for x in docs:
+        if x.get("id") in scelti:
+            x["argomento"] = argomento
+            x["posto_scelto"] = "si"
+    if ricorda and k:
+        c.setdefault("posti_enti", {})[k] = argomento
+    return len(scelti)
+
+
+def _ca_dlg_sposta(d):
+    """La finestra «📂 Sposta in…»."""
+    def _finestra():
+        ente = (d.get("ente") or d.get("marca") or "").strip()
+        st.markdown(f"**📄 {_ca_testo(d.get('titolo'))}**")
+        ora = _ca_argomento_di(d)
+        args = [a for a in CA_ARGOMENTI if a != "Buste paga"]
+        nuovo = st.radio("Dove va?", args, index=args.index(ora) if ora in args else len(args) - 1, format_func=lambda a: f"{_CA_ICONE_ARG.get(a, '')} {a}" + ("  ← ora è qui" if a == ora else ""),
+                         key=f"ca_sp_arg_{d['id']}")
+        k = ca_chiave_ente(ente)
+        altri = sum(1 for x in (_ca_dati().get("documenti") or []) if x.get("id") != d.get("id") and x.get("tipo") not in _CA_TIPI_LAVORO and not x.get("collegato_a")
+                    and k and ca_chiave_ente(x.get("ente") or x.get("marca")) == k) if k else 0
+        tutti = st.checkbox(f"Sposta anche gli altri {altri} documenti di «{ente}»", value=True, key=f"ca_sp_tutti_{d['id']}") if altri else False
+        ricorda = st.checkbox(f"📌 Ricorda: i prossimi documenti di «{ente}» mettili sempre lì", value=True, key=f"ca_sp_ric_{d['id']}") if ente else False
+        q1, q2 = st.columns(2, gap="small")
+        if q1.button("📂 Sposta", key=f"ca_sp_ok_{d['id']}", type="primary", width="stretch"):
+            esito = {}
+            _ca_salva(lambda cc, did=d["id"], a=nuovo, t=tutti, r=ricorda: esito.__setitem__("n", ca_sposta_documenti(cc, did, a, t, r)), "Casa: documento spostato")
+            n_ = esito.get("n", 1)
+            st.session_state["messaggio"] = (f"📂 Spostat{'o' if n_ == 1 else 'i'} {n_} document{'o' if n_ == 1 else 'i'} in {_CA_ICONE_ARG.get(nuovo, '')} {nuovo}"
+                                             + (f". D'ora in poi i documenti di «{ente}» vanno lì da soli." if ricorda else "."))
+            st.session_state["ca_doc_apri"] = d["id"]
+            st.rerun()
+        if q2.button("Annulla", key=f"ca_sp_no_{d['id']}", width="stretch"):
+            st.rerun()
+    st.dialog("📂 Sposta il documento")(_finestra)()
+
+
 def _ca_form_documento(chiave, d, beni, riconosciuto=None, proposta_bene=None, motivi=None, bollette=None, proposta_bolletta=None, motivi_bolletta=None):
     """Il modulo «Controlla e conferma» (anche per correggere). Ritorna (inviato, valori)."""
     campi = (riconosciuto or {}).get("campi") or {}
@@ -2547,7 +2707,7 @@ def _ca_form_documento(chiave, d, beni, riconosciuto=None, proposta_bene=None, m
     def aff(k):
         c = campi.get(k) or {}
         return f" {_CA_AFF.get(c.get('affidabilita'), '')}" if c and not d else ""
-    arg_v = val("argomento") if val("argomento") in CA_ARGOMENTI else (_ca_argomento_di(d) if d else "Altro")
+    arg_v = _ca_argomento_di(d) if d else (val("argomento") if val("argomento") in CA_ARGOMENTI else "Altro")
     e_app = arg_v in _CA_ARG_APPARECCHIO
     with st.form(chiave, border=False):
         argomento = st.selectbox("Argomento: dove lo ritroverai" + aff("argomento"), CA_ARGOMENTI, index=CA_ARGOMENTI.index(arg_v), format_func=lambda a: f"{_CA_ICONE_ARG.get(a, '')} {a}")
@@ -3090,6 +3250,7 @@ def _ca_batch_posta(items):
             sha = hashlib.sha256(dati).hexdigest()
             testo, info = ca_estrai_testo(nome, mime, dati)
             ric = ca_riconosci(nome, mime, dati, testo, info)
+            ca_sistema_posto(ric["campi"], c.get("posti_enti"), testo)
             docs = c.get("documenti", [])
             doppi = [x for x in ca_trova_doppioni(docs, ric, sha) if x[2] >= 2]
             if doppi:
@@ -3103,6 +3264,9 @@ def _ca_batch_posta(items):
                     continue
             if not ric.get("testo_ok") or not tipo:
                 esito["da_rivedere"].append((it, "non sono riuscito a leggerlo con sicurezza"))
+                continue
+            if ca_posto_dubbio(ric["campi"]) and not (tipo == "Ricevuta di pagamento" and ca_proponi_bolletta(docs, ric["campi"])[0]):
+                esito["da_rivedere"].append((it, "non so con sicurezza che documento è o dove metterlo: toccalo e scegli tu"))
                 continue
             if tipo == "Ricevuta di pagamento":
                 bid, _m = ca_proponi_bolletta(docs, ric["campi"])
@@ -3540,6 +3704,8 @@ def _ca_archivia(sorgente, sha, ric, bozza, val, n):
 
     def _fn(cc, val=val, ora=ora, utente=utente, rif=rif, proposta=proposta, ric=ric, sorg=sorgente):
         v = dict(val)
+        if (bozza or {}).get("posto_scelto"):
+            v["posto_scelto"] = "si"
         corr = _ca_correggi_bene(cc, v)
         if v.get("bene_id") == "__nuovo__":                                                          # nuovo bene dai dati confermati
             nb = ca_nuovo_bene(cc, {"nome": corr.get("nome") or " ".join(x for x in (v["sottocategoria"], v["marca"], v["modello"]) if x) or v["titolo"] or "Nuovo bene", "categoria": v["categoria"],
@@ -3730,6 +3896,8 @@ def _ca_flusso_documento_corpo(c, beni, n, up, bol_att=None, man_att=None, lavor
                                 ric["campi"][k] = {"valore": v, "affidabilita": "media", "fonte": fonte_ai}
                             elif str(att.get("valore")).strip().lower() == str(v).strip().lower():
                                 ric["campi"][k] = dict(att, affidabilita="alta")      # lettura e IA concordano
+                    if not lavoro:
+                        ca_sistema_posto(ric["campi"], c.get("posti_enti"), testo)          # regole dell'ente (tue e conosciute) e controllo «fattura senza importo»
                     bene_id, punti, motivi = ca_proponi_bene(beni, ric["campi"])
                     bol_id, motivi_b = ca_proponi_bolletta(c.get("documenti", []), ric["campi"]) if (ric["campi"].get("tipo") or {}).get("valore") == "Ricevuta di pagamento" else (None, [])
                 bozza = {"sha": sha, "ric": ric, "bene": bene_id, "motivi": motivi, "bolletta": bol_id, "motivi_b": motivi_b}
@@ -3784,7 +3952,16 @@ def _ca_flusso_documento_corpo(c, beni, n, up, bol_att=None, man_att=None, lavor
                     st.rerun()
             cand = ca_candidate_bollette(docs_c, ric["campi"])
             esatte = [x for x in cand if x["esatto"]]
-            rapido = (not lavoro) and (not bloccato) and (not allega) and bool(cand or bol_att) and (tipo_ric == "Ricevuta di pagamento" or bool(bol_att) or (bool(esatte) and tipo_ric in ("", "Altro"))) and not st.session_state.get(f"ca_scelgo_io_{n}") and not man_att
+            # ---- non so dove metterlo? Te lo chiedo (17/12/2026: niente più documenti buttati in «Altro» o letti come fattura a caso)
+            chiede = ((not lavoro) and (not bloccato) and (not allega) and (not man_att) and not bozza.get("posto_scelto") and ca_posto_dubbio(ric["campi"])
+                      and not (tipo_ric == "Ricevuta di pagamento" and (bol_att or esatte)))
+            if chiede:
+                chiede = not _ca_chiedi_posto(ric, bozza, n)
+                tipo_ric = (ric["campi"].get("tipo") or {}).get("valore", "")
+            elif st.session_state.get(f"ca_dove_fatto_{n}") and bozza.get("posto_scelto"):
+                _sc = st.session_state[f"ca_dove_fatto_{n}"]
+                st.success(f"📂 Lo metto in {_CA_ICONE_ARG.get(_sc, '')} **{_sc}**. Controlla e conferma qui sotto.")
+            rapido = (not chiede) and (not lavoro) and (not bloccato) and (not allega) and bool(cand or bol_att) and (tipo_ric == "Ricevuta di pagamento" or bool(bol_att) or (bool(esatte) and tipo_ric in ("", "Altro"))) and not st.session_state.get(f"ca_scelgo_io_{n}") and not man_att
             if rapido:
                 imp_r = (ric["campi"].get("importo") or {}).get("valore", "")
                 dat_r = (ric["campi"].get("data_doc") or {}).get("valore", "")
@@ -3820,7 +3997,7 @@ def _ca_flusso_documento_corpo(c, beni, n, up, bol_att=None, man_att=None, lavor
                     for k in ("ca_bozza", "ca_bozza_in"):
                         st.session_state.pop(k, None)
                     st.rerun()
-            elif not bloccato and not allega:
+            elif not bloccato and not allega and not chiede:
                 if lavoro and "_lv_form_documento" in globals():
                     ok, val = _lv_form_documento("ca_form_nuovo", None, ric, lavoro if isinstance(lavoro, str) else "busta")
                 else:
@@ -3835,10 +4012,47 @@ def _ca_flusso_documento_corpo(c, beni, n, up, bol_att=None, man_att=None, lavor
                     st.rerun()
                 if ok:
                     try:
+                        if not lavoro:
+                            val["posto_scelto"] = "si"                                   # l'hai visto e confermato tu: resta dove l'hai messo
                         st.session_state["messaggio"] = _ca_archivia(sorgente, sha, ric, bozza, val, n)
                         st.rerun()
                     except Exception as e:
                         st.error(f"Non sono riuscito a salvare: {e}")
+
+
+def _ca_chiedi_posto(ric, bozza, n):
+    """«🤔 Dove lo metto?»: quando la lettura (e l'IA) non sono sicure, scegli tu tipo e posto. Ritorna True appena hai scelto (e il resto continua sotto)."""
+    campi = ric["campi"]
+    g = lambda k: (campi.get(k) or {}).get("valore", "") if isinstance(campi.get(k), dict) else ""
+    st.markdown("#### 🤔 Dove lo metto?")
+    capito = " · ".join(x for x in ((f"sembra «{g('tipo')}»" if g("tipo") else ""), (f"emesso da «{g('ente')}»" if g("ente") else ""),
+                                    (f"€ {ca_importo_fmt(g('importo'))}" if g("importo") else "")) if x)
+    st.warning("Non sono sicuro di che documento sia o di dove vada, quindi **scegli tu**." + (f" Ho capito: {_ca_testo(capito)}." if capito else ""))
+    tipi = [t for t in CA_TIPI if t not in _CA_TIPI_LAVORO]
+    t0 = g("tipo") if g("tipo") in tipi else "Lettera o comunicazione"
+    tipo = st.selectbox("Che documento è", tipi, index=tipi.index(t0), key=f"ca_dove_tipo_{n}")
+    ente = g("ente")
+    ricorda = st.checkbox(f"📌 Ricorda: i documenti di «{ente}» mettili sempre lì", value=True, key=f"ca_dove_ric_{n}") if ente else False
+    st.markdown("**Tocca dove va:**")
+    args = [a for a in CA_ARGOMENTI if a != "Buste paga"]
+    scelto = None
+    with st.container(key=f"ca_dove_griglia_{n}"):
+        for i in range(0, len(args), 2):
+            cols = st.columns(2, gap="small")
+            for col, a in zip(cols, args[i:i + 2]):
+                if col.button(f"{_CA_ICONE_ARG.get(a, '')} {a}", key=f"ca_dove_{n}_{args.index(a)}", width="stretch", type="primary" if a == g("argomento") else "secondary"):
+                    scelto = a
+    if not scelto:
+        return False
+    campi["argomento"] = {"valore": scelto, "affidabilita": "alta", "fonte": "scelto da te"}
+    campi["tipo"] = {"valore": tipo, "affidabilita": "alta", "fonte": "scelto da te"}
+    bozza["posto_scelto"] = True
+    st.session_state["ca_bozza"] = bozza
+    if ricorda and ente:
+        _ca_salva(lambda cc, k=ca_chiave_ente(ente), a=scelto: cc.setdefault("posti_enti", {}).__setitem__(k, a), "Casa: ricordato dove vanno i documenti di un ente")
+    st.session_state[f"ca_dove_fatto_{n}"] = scelto
+    _ca_ridisegna_finestra()                                                    # la domanda sparisce: resta il modulo già compilato con la tua scelta
+    return True
 
 
 def _ca_correzione(c, beni):
@@ -3887,6 +4101,8 @@ def _ca_correzione(c, beni):
             if ok:
                 try:
                     def _cor(cc, val=dict(val)):
+                        if val.get("tipo") not in _CA_TIPI_LAVORO:
+                            val["posto_scelto"] = "si"
                         _ca_correggi_bene(cc, val)
                         ca_correggi_documento(cc, cid, val, (st.session_state.get("sess") or {}).get("nome", ""), _ca_ora())
                     _ca_salva(_cor, "Casa: documento corretto")
@@ -4414,7 +4630,7 @@ Anche i messaggi che metti nell'etichetta Gmail **«Casa»** arrivano qui. I mes
 **🔄 Controlla la posta adesso** apre GitHub per far partire subito il controllo (tocca **Run workflow**).""",
          "posta email inoltrare gmail allegato condividere app fornitore bolletta screenshot casa dispensa"),
         ("✏️ Correggere o eliminare un documento",
-         """Nell'elenco dei documenti tocca **✏️ Modifica** per cambiare argomento, azienda, importo, date, tipo, marca, modello, bene collegato e il resto: l'originale e i dati letti dal programma restano com'erano.
+         """Nell'elenco dei documenti tocca **✏️ Modifica** per cambiare argomento, azienda, importo, date, tipo, marca, modello, bene collegato e il resto: l'originale e i dati letti dal programma restano com'erano. Se un documento è finito nel posto sbagliato tocca **📂 Sposta in un altro posto**: puoi spostare insieme tutti quelli dello stesso ente e far ricordare la scelta (i prossimi andranno lì da soli). Quando non è sicuro, al caricamento l'app ti chiede **🤔 Dove lo metto?**.
 Tocca **🗑️ Elimina** per toglierlo (ti chiedo conferma). **📤 Invia** lo manda per email, WhatsApp o Telegram.""",
          "correggere modificare eliminare cancellare documento manuale inviare condividere"),
     ])
