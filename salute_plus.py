@@ -223,6 +223,8 @@ def _sp_modulo_tessera(pid):
     if allegati:
         if st.button("👁️ Mostra fronte e retro della tessera", type="primary", key="fa_ts_mostra", width="stretch"):
             _fa_dialogo_tessera(pid)
+        else:
+            fa_tessera_riapri(pid)
     else:
         if doc:
             st.warning("📌 Hai inserito il documento «Tessera sanitaria» ma senza foto. Aprilo in I miei documenti, tocca Modifica e aggiungi la foto del **fronte** e del **retro**.")

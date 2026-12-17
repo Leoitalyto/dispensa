@@ -3997,7 +3997,12 @@ def _doc_dettaglio_corpo(doc_id, pid):
     # --- una sola riga di pulsanti: Mostra · Doppi · Note · Modifica · Elimina (Invia ed Esporta restano sotto)
     allegati = x.get("allegati", [])
     k_vis = f"doc_vis_{doc_id}"
+    ap = st.session_state.get("doc_aperto")
+    if k_vis not in st.session_state and isinstance(ap, dict) and ap.get("doc_id") == doc_id and ap.get("vis"):
+        st.session_state[k_vis] = True                       # la pagina è ripartita: fronte e retro tornano visibili come li avevi lasciati
     vis = st.session_state.get(k_vis, False)
+    if isinstance(ap, dict) and ap.get("doc_id") == doc_id and bool(ap.get("vis")) != bool(vis):
+        st.session_state["doc_aperto"] = dict(ap, vis=bool(vis))
     k_nota = f"doc_note_{doc_id}"
     nota_aperta = st.session_state.get(k_nota, False)
     n_note = len(x.get("annotazioni") or [])
@@ -4009,6 +4014,7 @@ def _doc_dettaglio_corpo(doc_id, pid):
         ("m", "✏️", "Modifica", "Correggi i dati di questo documento", False),
         ("e", "🗑️", "Elimina", "Elimina questo documento", False, _doc_imposta, (k_conf, True))])
     if ev["m"]:
+        st.session_state.pop("doc_aperto", None)
         st.session_state["doc_modulo"] = {"pid": pid, "doc_id": doc_id}
         st.rerun()
     if allegati:
@@ -4063,6 +4069,7 @@ def _doc_dettaglio_corpo(doc_id, pid):
                 st.error(f"Non sono riuscito a eliminarlo: {errore}")
             else:
                 st.session_state.pop(k_conf, None)
+                st.session_state.pop("doc_aperto", None)
                 st.session_state["fa_msg"] = "🗑️ Documento eliminato."
                 st.rerun()
         s2.button("Annulla", key=f"doc_no_{doc_id}", width="stretch", on_click=_doc_imposta, args=(k_conf, None))
@@ -4071,9 +4078,20 @@ def _doc_dettaglio_corpo(doc_id, pid):
 
 
 
+def _doc_dettaglio_chiuso():
+    """Il documento è stato chiuso a mano (✕, fuori dalla finestra, tasto Indietro): non va più riaperto."""
+    st.session_state.pop("doc_aperto", None)
+
+
 def _doc_dettaglio(doc_id, pid):
-    """Apre il dettaglio completo del documento: dati, fronte e retro, modifica ed eliminazione."""
-    st.dialog("📄 Documento", width="large")(lambda: _doc_dettaglio_corpo(doc_id, pid))()
+    """Apre il dettaglio completo del documento: dati, fronte e retro, modifica ed eliminazione.
+    17/12/2026 (Leo: «avevo il codice fiscale aperto, vado su Chrome, rientro e lo trovo chiuso»): prima la finestra restava aperta solo
+    finché la pagina non si ridisegnava. Ora si ricorda quale documento è aperto (doc_aperto, anche nell'indirizzo, vedi _NAV_CHIAVI):
+    a ogni ridisegno, e anche se il telefono ha fatto ripartire la pagina, la finestra si riapre uguale. Si chiude solo quando la chiudi tu."""
+    ap = st.session_state.get("doc_aperto")
+    if not (isinstance(ap, dict) and ap.get("doc_id") == doc_id):
+        st.session_state["doc_aperto"] = {"doc_id": doc_id, "pid": pid}
+    st.dialog("📄 Documento", width="large", on_dismiss=_doc_dettaglio_chiuso)(lambda: _doc_dettaglio_corpo(doc_id, pid))()
 
 
 def schermata_documenti():
@@ -4155,6 +4173,7 @@ def schermata_documenti():
         st.info("Nessun documento per questo profilo. Tocca «Aggiungi un documento» per inserire il primo.")
     elif not visibili:
         st.info("Nessun documento corrisponde ai filtri.")
+    _doc_riaperto = False
     for x in visibili:
         with st.container(border=True, key="doc_box_" + x["id"]):
             n_all = len(x.get("allegati", []))
@@ -4162,7 +4181,15 @@ def schermata_documenti():
                         + "<div class='doc-apri'>👆 Tocca per aprire: foto fronte e retro, dettagli, modifica"
                         + (f" · 🖼️ {n_all}" if n_all else "") + "</div>", unsafe_allow_html=True)
             if st.button("Apri", key="doc_apri_" + x["id"], width="stretch"):            # il pulsante copre tutta la scheda (invisibile)
+                st.session_state.pop("doc_aperto", None)
                 _doc_dettaglio(x["id"], pid)
+                _doc_riaperto = True
+    _ap = st.session_state.get("doc_aperto")
+    if not _doc_riaperto and isinstance(_ap, dict) and _ap.get("doc_id"):
+        if _ap.get("pid") == pid and any(d_["id"] == _ap["doc_id"] for d_ in docs):
+            _doc_dettaglio(_ap["doc_id"], pid)                   # era aperto: resta aperto anche dopo un ridisegno o una ripartenza della pagina
+        else:
+            st.session_state.pop("doc_aperto", None)             # documento di un'altra persona o non più esistente
     _doc_gestione_tipi(f)
     if "inv_hub_miei" in globals():
         inv_hub_miei("doc", ["Documenti"])
@@ -4633,9 +4660,21 @@ def _fa_tessera_invio(f, pid, allegati):
                      [("Codice fiscale", cf)] if cf else [], allegati)
 
 
-@st.dialog("🪪 La mia tessera sanitaria", width="large")
+def _fa_tessera_chiusa():
+    st.session_state.pop("fa_tessera_aperta", None)
+
+
 def _fa_dialogo_tessera(pid):
-    _fa_tessera_corpo(pid)
+    """La finestra con fronte e retro della tessera (codice fiscale). Resta aperta anche se la pagina si ridisegna o riparte
+    (17/12/2026, come il dettaglio dei documenti): si chiude solo quando la chiudi tu."""
+    st.session_state["fa_tessera_aperta"] = pid
+    st.dialog("🪪 La mia tessera sanitaria", width="large", on_dismiss=_fa_tessera_chiusa)(lambda: _fa_tessera_corpo(pid))()
+
+
+def fa_tessera_riapri(pid):
+    """Da chiamare dopo il pulsante «Mostra fronte e retro»: se la finestra era aperta, la riapre."""
+    if st.session_state.get("fa_tessera_aperta") == pid:
+        _fa_dialogo_tessera(pid)
 
 
 def _fa_tessera_corpo(pid):
@@ -4684,6 +4723,8 @@ def _fa_modulo_tessera(pid):
     if allegati:
         if st.button("👁️ Mostra fronte e retro della tessera", type="primary", key="fa_ts_mostra", width="stretch"):
             _fa_dialogo_tessera(pid)
+        else:
+            fa_tessera_riapri(pid)
     else:
         if doc:
             st.warning("📌 Hai inserito il documento «Tessera sanitaria» ma senza foto. Aprilo in I miei documenti, "

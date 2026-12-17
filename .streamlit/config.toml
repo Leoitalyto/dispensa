@@ -9,3 +9,8 @@ font = "sans serif"
 [server]
 # le immagini fisse dell'app come file che il telefono tiene in memoria (14/12/2026, vedi vm_url_file in app_dispensa.py)
 enableStaticServing = true
+# 17/12/2026 (Leo: «avevo il codice fiscale aperto, vado su una pagina di Chrome, rientro e lo trovo chiuso»).
+# Quando il telefono mette l'app in pausa (un'altra app, un'altra scheda di Chrome, schermo spento) il collegamento con il server si stacca.
+# Streamlit teneva da parte la sessione (pagina aperta, finestre, foto mostrate) solo per 2 minuti: dopo la buttava e al rientro l'app ripartiva
+# da capo (pagine chiuse, foto che non si caricavano più, errori). Ora la tiene 3 ore, come il ritorno alla pagina giusta dall'indirizzo (app_dispensa.py).
+disconnectedSessionTTL = 10800
