@@ -663,6 +663,8 @@ def _lu_continua(sez, d=None):
 
 def _lu_avvia(sez, d, tutti=False, solo=None, escludi=None, continua=False):
     memoria = lu_memoria_regole(d, sez)
+    if sez == "casa" and globals().get("CA_REGOLE_IA"):                    # come si classificano i documenti di Casa (verbali, SORIS, condominio, Poste…)
+        memoria = (memoria + "\n" if memoria else "") + CA_REGOLE_IA
     k = (_lu_chi(), sez)
     cfg = LU_SEZIONI[sez]
     escludi = set(escludi or ())
