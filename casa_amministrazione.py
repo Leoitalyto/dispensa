@@ -408,7 +408,7 @@ _AMM_CSS = """<style>
 .st-key-amm_b_contatti button{background:linear-gradient(135deg,#e65100,#ffb74d) !important}
 .st-key-amm_b_raccolta button{background:linear-gradient(135deg,#4a148c,#ab47bc) !important}
 .st-key-amm_b_ingombranti button{background:linear-gradient(135deg,#37474f,#90a4ae) !important}
-.st-key-amm_b_ingombranti{grid-column:1 / -1}
+.st-key-amm_b_visure button{background:linear-gradient(135deg,#4e342e,#a1887f) !important}
 .amm-card{background:rgba(255,255,255,.86);border-radius:18px;padding:12px 14px;margin:8px 0;border:1px solid rgba(0,0,0,.06);box-shadow:0 3px 10px rgba(0,0,0,.07)}
 .amm-riep{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
 .amm-riep div{border-radius:16px;padding:10px 12px;color:#fff;font-weight:800}
@@ -479,19 +479,21 @@ def ca_amm_tab(c):
         return _amm_schermata_raccolta(c)
     if vista == "ingombranti" and "_amm_schermata_ingombranti" in globals():
         return _amm_schermata_ingombranti(c)
+    if vista == "visure" and "vcs_schermata" in globals():                # 📜 casa_visure.py
+        return vcs_schermata(c)
     if vista:
         st.info("Questa schermata arriva nella prossima tappa dei lavori.")
         return
     st.subheader("🏢 Amministrazione della casa")
-    st.caption("Spese condominiali e rate, dati dell'amministratore, professionisti da chiamare e raccolta differenziata: tutto in un posto, **separato per ogni casa**.")
+    st.caption("Spese condominiali e rate, dati dell'amministratore, professionisti da chiamare, raccolta differenziata e visure catastali: tutto in un posto, **separato per ogni casa**.")
     n = _amm_scadenze_vicine(c)
     if "vg_colori" in globals():                                  # 🎨 vetro 3D (stessi colori di prima)
         st.markdown("<style>" + vg_colori({"amm_b_dati": ("#42a5f5", "#0d47a1"), "amm_b_spese": ("#66bb6a", "#1b5e20"), "amm_b_contatti": ("#ffb74d", "#e65100"),
-                                           "amm_b_raccolta": ("#ba68c8", "#4a148c"), "amm_b_ingombranti": ("#90a4ae", "#37474f")}) + "</style>", unsafe_allow_html=True)
+                                           "amm_b_raccolta": ("#ba68c8", "#4a148c"), "amm_b_ingombranti": ("#90a4ae", "#37474f"), "amm_b_visure": ("#a1887f", "#4e342e")}) + "</style>", unsafe_allow_html=True)
     with st.container(key="amm_hub"):
         numero = vg_numero(n) if "vg_numero" in globals() else (f" 🔔{n}" if n else "")
         for chiave, et in (("dati", "🏢 Dati amministrazione"), ("spese", "💶 Spese e scadenze" + numero), ("contatti", "🛠️ Contatti e interventi"),
-                           ("raccolta", "♻️ Raccolta differenziata"), ("ingombranti", "🛋️ Ritiro ingombranti")):
+                           ("raccolta", "♻️ Raccolta differenziata"), ("ingombranti", "🛋️ Ritiro ingombranti"), ("visure", "📜 Visure catastali")):
             if st.button(et, key="amm_b_" + chiave, width="stretch"):
                 st.session_state["amm_vista"] = chiave
                 st.rerun()
