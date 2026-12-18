@@ -317,6 +317,8 @@ def _mr_testo_pagina(blocchi, larghezza):
 
 
 def _mr_ocr_disponibile():
+    if "dso_ocr_possibile" in globals():
+        return dso_ocr_possibile()
     return "_doc_ocr_lingue" in globals() and "_doc_tesseract" in globals() and bool(_doc_ocr_lingue())
 
 
@@ -342,7 +344,7 @@ def _mr_ocr_blocco(uid, fid, nome, mime, dimensione, indici):
             pix = doc[i].get_pixmap(dpi=160, alpha=False)
             im = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
             im.thumbnail((2400, 2400))
-            grezzo = _doc_tesseract(im, "6") or ""
+            grezzo = (dso_o_tesseract(im, "6") if "dso_o_tesseract" in globals() else _doc_tesseract(im, "6")) or ""
             paragrafi = [_mr_pulisci(b) for b in re.split(r"\n\s*\n", grezzo)]
             testo = "\n\n".join(x for x in paragrafi if x)
             if testo.strip():

@@ -142,7 +142,15 @@ def _ca_ocr_due(im):
 
 
 def _ca_ocr_pdf(dati, max_pagine=3):
-    """Per i PDF che sono solo immagini (scansioni): trasforma le prime pagine in immagini e le legge con l'OCR, come una foto. Ritorna il testo (vuoto se non riesce)."""
+    """Per i PDF che sono solo immagini (scansioni): trasforma le prime pagine in immagini e le legge con l'OCR, come una foto. Ritorna il testo (vuoto se non riesce).
+    18/12/2026: con la chiave di DeepSeek-OCR le pagine le trascrive lui (più fedele, tabelle comprese); se non risponde, Tesseract come prima."""
+    if "dso_attivo" in globals() and dso_attivo():
+        try:
+            t_ = dso_leggi_immagini(dso_pagine_file("scansione.pdf", "application/pdf", dati, max_pagine=max_pagine), "markdown", massimo=max_pagine)
+            if len(re.sub(r"\s+", "", t_)) >= 40:
+                return t_
+        except Exception:
+            pass
     if not ("_doc_ocr_lingue" in globals() and "_doc_tesseract" in globals() and _doc_ocr_lingue()):
         return ""
     try:
@@ -284,6 +292,11 @@ def _ca_estrai_testo_vero(nome, mime, dati, max_pagine=8, max_car=24000):
             from PIL import Image, ImageOps
             im = ImageOps.exif_transpose(Image.open(io.BytesIO(dati))).convert("RGB")
             im.thumbnail((2400, 2400))
+            if "dso_attivo" in globals() and dso_attivo():               # 18/12/2026: DeepSeek-OCR, se c'è la chiave
+                t_ds, _s = dso_leggi_immagine(im, "markdown")
+                if len(re.sub(r"\s+", "", t_ds)) >= 20:
+                    info["metodo"] = "lettura della foto (DeepSeek-OCR)"
+                    return t_ds[:max_car], info
             testi = _ca_ocr_due(im)
             info["metodo"] = "lettura della foto (OCR)"
             return "\n".join(testi)[:max_car], info
