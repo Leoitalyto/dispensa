@@ -225,6 +225,12 @@ def lu_leggi(files, sezione, tipi, contesto, testo="", memoria="", tipo_atteso="
     immagini = immagini[:3]
     if not immagini and not testo.strip():
         return {}
+    trascrizione = ""
+    if immagini and "dso_aggiungi_al_testo" in globals():                  # 18/12/2026: DeepSeek-OCR trascrive UNA volta, prima dei due tempi
+        prima = testo
+        testo = dso_aggiungi_al_testo(testo, immagini)
+        if testo != prima:
+            trascrizione = dso_testo_semplice(testo[len(DSO_INTRO):len(testo) - len(prima)] if prima.strip() else testo[len(DSO_INTRO):])
     def _primo():
         return il_leggi_campi(contesto, {"tipo": "uno di: " + " | ".join(tipi), **LU_CHI_CAMPI}, testo=testo, immagini=immagini, quante=1,
                               regole=LU_CHI_REGOLE + (("\n" + memoria) if memoria else ""))
@@ -263,7 +269,11 @@ def lu_leggi(files, sezione, tipi, contesto, testo="", memoria="", tipo_atteso="
     if not chi.get("cf_intestatario") and lu_cf_valido(campi.get("cf") or ""):
         chi["cf_intestatario"] = campi["cf"]
     return {"tipo": tipo, "campi": campi, "problemi": lu_controlla(tipo, campi), "fonti": fonti, "dubbi": dubbi, "chi": chi,
-            "riassunto": riassunto.get("riassunto", ""), "parole": riassunto.get("parole_chiave", "")}
+            "riassunto": riassunto.get("riassunto", ""), "parole": riassunto.get("parole_chiave", ""),
+            "trascrizione": (trascrizione or ("" if immagini else _lu_re.sub(r"\s+", " ", testo)))[:LU_TRASCRIZIONE_MAX]}
+
+
+LU_TRASCRIZIONE_MAX = 4000                                                 # caratteri del testo del documento tenuti per la ricerca
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -607,6 +617,8 @@ def _lu_salva_esito(percorso, sez, did, voce):
             if isinstance(x, dict) and x.get("id") == did:
                 info = {"tipo": voce.get("tipo"), "problemi": voce.get("problemi"), "fonti": voce.get("fonti"), "dubbi": voce.get("dubbi"), "il": ora,
                         "dest": voce.get("dest") or {}, "chi": voce.get("chi") or {}, "riassunto": voce.get("riassunto") or "", "parole": voce.get("parole") or ""}
+                if voce.get("trascrizione"):
+                    info["trascrizione"] = str(voce["trascrizione"])[:LU_TRASCRIZIONE_MAX]
                 if voce.get("cambi"):
                     x["proposta_lu"] = dict(info, cambi=voce["cambi"])
                 else:
@@ -1022,7 +1034,9 @@ def _lu_testo_doc(x):
             pezzi.append(str(v))
         elif isinstance(v, dict):
             for k2, v2 in v.items():
-                if k2 not in ("file", "files", "allegati", "conferma", "dest", "fonti", "id", "sha", "sha256"):
+                if k2 == "trascrizione" and isinstance(v2, str):           # il testo DENTRO il documento (DeepSeek-OCR): si cerca anche lì
+                    pezzi.append(v2[:LU_TRASCRIZIONE_MAX])
+                elif k2 not in ("file", "files", "allegati", "conferma", "dest", "fonti", "id", "sha", "sha256"):
                     _raccogli(v2, prof + 1)
         elif isinstance(v, list):
             for v2 in v[:30]:

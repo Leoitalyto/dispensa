@@ -898,7 +898,12 @@ def il_leggi_sanitario(nome, mime, dati, f=None):
     if not immagini:
         return None
     regole = il_regole_sanitarie()
-    esito = il_consenso_immagine(regole, f"Documento: {nome}. Leggilo e compila la scheda.", immagini, quante=3, incerta=_il_incerta, schema_txt=regole)
+    richiesta = f"Documento: {nome}. Leggilo e compila la scheda."
+    if "dso_aggiungi_al_testo" in globals():                               # 18/12/2026: trascrizione di DeepSeek-OCR come aiuto (non sostituisce la lettura dei manoscritti)
+        tr_ = dso_aggiungi_al_testo("", immagini)
+        if tr_:
+            richiesta += "\n\n" + tr_[:9000]
+    esito = il_consenso_immagine(regole, richiesta, immagini, quante=3, incerta=_il_incerta, schema_txt=regole)
     d = esito["risultato"]
     if not isinstance(d, dict):
         return {"campi": {}, "fonti": [], "arbitro": "", "manoscritto": False, "limiti": [], "da_verificare": [], "riassunto": "", "trascrizione": "", "errori": esito["errori"]}
@@ -1498,6 +1503,9 @@ def il_blocco_utilita():
                 for i, passo in enumerate(_IL_GUIDE.get(prov, []), 1):
                     st.markdown(f"{i}. {passo}")
                 st.link_button("🔑 Apri la pagina per la chiave", cfg["link"], width="stretch")
+    if "dso_blocco_utilita" in globals():                                  # 18/12/2026: DeepSeek-OCR
+        st.divider()
+        dso_blocco_utilita()
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1536,7 +1544,9 @@ def il_leggi_campi(contesto, campi, testo="", nome=None, mime=None, dati=None, i
                 f"{{{schema}, \"sicurezza\": \"numero da 0 a 1: quanto sei sicuro\", \"dubbi\": [\"cosa non si legge bene\"]}}. "
                 "Le date sempre in formato AAAA-MM-GG. Non scambiare MAI la data di nascita, la data di emissione/rilascio e la data di scadenza: leggi l'etichetta scritta accanto a ogni data. "
                 "Se un dato non si legge con sicurezza lascialo vuoto (stringa vuota): NON inventare. " + (regole or ""))
-        utente = ("Testo letto con la lettura automatica (può contenere errori, usalo solo come aiuto):\n" + str(testo)[:6000]) if str(testo or "").strip() else "Leggi il documento nell'immagine."
+        if imgs and "dso_aggiungi_al_testo" in globals():                 # 18/12/2026: trascrizione fedele di DeepSeek-OCR, se c'è la chiave
+            testo = dso_aggiungi_al_testo(testo, imgs)
+        utente = ("Testo letto con la lettura automatica (può contenere errori, usalo solo come aiuto):\n" + str(testo)[:10000]) if str(testo or "").strip() else "Leggi il documento nell'immagine."
         if imgs:
             def _incerta(d):
                 try:

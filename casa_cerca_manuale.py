@@ -136,15 +136,16 @@ def cm_leggi_testo(mem, dati, mime):
 
 def cm_ocr_blocco(mem, dati, mime, numeri):
     """Legge con l'OCR le pagine indicate e le aggiunge a mem['testo']. Ritorna quante pagine ha letto con testo."""
-    if not ("_doc_ocr_lingue" in globals() and "_doc_tesseract" in globals() and _doc_ocr_lingue()):
+    if not (dso_ocr_possibile() if "dso_ocr_possibile" in globals() else ("_doc_ocr_lingue" in globals() and "_doc_tesseract" in globals() and _doc_ocr_lingue())):
         return -1
     from PIL import Image
+    _leggi = dso_o_tesseract if "dso_o_tesseract" in globals() else _doc_tesseract     # 18/12/2026: DeepSeek-OCR se c'è la chiave, se no Tesseract
     letti = 0
     if (mime or "").startswith("image/"):
         import io
         im = Image.open(io.BytesIO(dati)).convert("RGB")
         im.thumbnail((2400, 2400))
-        t = _doc_tesseract(im, "6")
+        t = _leggi(im, "6")
         mem["testo"][1] = t or ""
         return 1 if t else 0
     doc = _cm_apri_pdf(dati)
@@ -153,7 +154,7 @@ def cm_ocr_blocco(mem, dati, mime, numeri):
             pix = doc[n - 1].get_pixmap(dpi=170, alpha=False)
             im = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
             im.thumbnail((2400, 2400))
-            t = _doc_tesseract(im, "6") or ""
+            t = _leggi(im, "6") or ""
             mem["testo"][n] = t                                              # anche vuota: la pagina risulta «già provata»
             letti += 1 if t.strip() else 0
     finally:
