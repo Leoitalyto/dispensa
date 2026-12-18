@@ -68,8 +68,14 @@ IL_FORNITORI = {
                     "link": "https://huggingface.co/settings/tokens", "costo": "gratis con un piccolo credito mensile (finisce in fretta): serve come riserva",
                     "dati": "le richieste passano a fornitori diversi secondo il modello"},
 }
-IL_ORDINE_VISTA = ["deepseek", "gemini", "mistral", "groq", "openrouter", "nvidia", "cloudflare", "cohere", "sambanova", "huggingface"]       # documenti e manoscritti: DeepSeek primo, poi i migliori
-IL_ORDINE_TESTO = ["groq", "gemini", "mistral", "deepseek", "cloudflare", "nvidia", "openrouter", "cohere", "sambanova", "huggingface"]       # solo testo (arbitro, traduzioni): i più veloci prima
+IL_FORNITORI["openai"] = {                                                # 18/12/2026, richiesta di Leo: GPT-6.3 Astra di OpenAI (a pagamento, il più capace a leggere)
+    "nome": "OpenAI GPT-6.3 Astra", "base": "https://api.openai.com/v1", "secret": ["OPENAI_API_KEY"],
+    "vista": ["gpt-6.3-astra"], "testo": ["gpt-6.3-astra"], "pref_vista": [r"^gpt-6\.3-astra$"], "pref_testo": [r"^gpt-6\.3-astra$"],
+    "link": "https://platform.openai.com/api-keys",
+    "costo": "a pagamento e CARO: circa 8 $ per milione di segni letti e 40 $ per milione scritti (un documento costa qualche centesimo). Lo usano solo l'amministratore e chi scegli tu, mai i lavori in sottofondo",
+    "dati": "secondo le condizioni di OpenAI i dati mandati con l'API non servono ad addestrare i modelli"}
+IL_ORDINE_VISTA = ["deepseek", "openai", "gemini", "mistral", "groq", "openrouter", "nvidia", "cloudflare", "cohere", "sambanova", "huggingface"]       # documenti e manoscritti: DeepSeek primo, poi i migliori
+IL_ORDINE_TESTO = ["groq", "gemini", "mistral", "deepseek", "cloudflare", "nvidia", "openrouter", "cohere", "sambanova", "huggingface", "openai"]   # OpenAI ultimo: costa       # solo testo (arbitro, traduzioni): i più veloci prima
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -259,7 +265,7 @@ def il_coda_attendi(percorso, secondi=90):
     return "tempo scaduto"
 
 
-IL_RISERVATI = ("deepseek",)          # servizi A PAGAMENTO: li usa solo chi l'amministratore ha scelto (l'amministratore sempre)
+IL_RISERVATI = ("deepseek", "openai")          # servizi A PAGAMENTO: li usa solo chi l'amministratore ha scelto (l'amministratore sempre)
 IL_PERMESSI_FILE = "ia_permessi.json"
 
 
@@ -435,6 +441,8 @@ def il_chiama(prov, istruzioni, testo, immagini=(), max_tokens=2500, timeout=120
         corpo = {"model": modello, "messages": messaggi, "temperature": 0.1, "max_tokens": max(max_tokens, 400)}
         if prov == "gemini" or (prov == "groq" and "gpt-oss" in modello):
             corpo["reasoning_effort"] = "low"                                # i modelli «che pensano» rispondono subito
+        if prov == "openai":                                                 # i modelli GPT nuovi: max_completion_tokens, niente temperature, pensiero breve
+            corpo = {"model": modello, "messages": messaggi, "max_completion_tokens": max(max_tokens, 400) * 2, "reasoning_effort": "low"}
         try:
             r = _il_req.post(il_base(prov) + "/chat/completions", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
                                                                           "HTTP-Referer": "https://vitamemo.streamlit.app", "X-Title": "VitaMemo"},
@@ -1430,6 +1438,9 @@ def il_pannello_riclassifica(pid):
 # Utilità → 🤖 Intelligenza artificiale: quali chiavi ci sono e come crearle
 # ---------------------------------------------------------------------------------------------------------------------
 _IL_GUIDE = {
+    "openai": ["Apri il link e accedi al tuo account OpenAI (quello della piattaforma per sviluppatori, non l'abbonamento a ChatGPT).",
+               "In **Billing** aggiungi un credito (anche 5 $) e, se vuoi, un tetto di spesa mensile.", "Torna su **API keys**, tocca **Create new secret key** e copiala (si vede una volta sola).",
+               "Nei Secrets di Streamlit: `OPENAI_API_KEY = \"la-chiave-copiata\"` e **Save**. Poi qui sotto scegli chi può usarlo."],
     "gemini": ["Apri il link qui sotto e accedi con il tuo account Google.", "Tocca **Create API key** (crea chiave API) e poi **Create API key in new project** (in un nuovo progetto).",
                "Tocca **Copy** (copia).", "In Streamlit: **Manage app → Settings → Secrets** e scrivi una riga: `GEMINI_API_KEY = \"la-chiave-copiata\"`, poi **Save** (salva)."],
     "groq": ["Apri il link e accedi (anche con Google).", "Tocca **Create API Key** (crea chiave), scrivi un nome qualsiasi (es. vitamemo) e tocca **Submit** (invia).",
