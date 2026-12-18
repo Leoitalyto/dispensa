@@ -267,19 +267,9 @@ def _dialogo_rechord():
     with st.expander("🇮🇹 E se la vedo in inglese?"):
         st.markdown("ReChord usa la lingua del telefono. Se il telefono è in italiano ma l'app no: **Impostazioni del telefono → "
                     "App → ReChord → Lingua dell'app → Italiano** (Android 13 e successivi).")
-    with st.expander("⚠️ Hai «ReChord Preview»? Gli aggiornamenti non si installano"):
-        st.markdown("""Se l'aggiornamento dentro l'app dice **«Downloaded APK is not com.rechord.preview»**, sul telefono hai la versione
-**di prova** («ReChord Preview»): gli aggiornamenti ufficiali sono per la versione **normale**, che è un'altra app. La Preview
-non potrà mai aggiornarsi da sola. Si sistema **una volta sola**, poi gli aggiornamenti arrivano sempre dentro l'app:
-1. Nella Preview: **Impostazioni → Backup e ripristino → Esporta dati** e salva il file (tiene impostazioni e cronologia).
-2. Qui sopra tocca **⬇️ Scarica ReChord** e installala: è la versione ufficiale, si affianca alla Preview senza toccarla.
-3. Apri la nuova **ReChord**: **Impostazioni → Backup e ripristino → Importa dati** e scegli il file del punto 1.
-4. Quando tutto è a posto, disinstalla **ReChord Preview** (tieni premuta l'icona → **Disinstalla**).
-
-Da quel momento, quando l'app dice «Aggiornamento software», tocca **Scarica ora**: si installa da sola.""")
     with st.expander("🔄 Aggiornarla"):
-        st.markdown("Quando esce una versione nuova, ReChord te lo dice da sola («Aggiornamento software» → **Scarica ora**). "
-                    "Oppure torna qui e tocca di nuovo **⬇️ Scarica ReChord**: si installa sopra la vecchia e tieni playlist e impostazioni." + (f" Versione più recente ora: **{versione}**." if versione else ""))
+        st.markdown("Quando esce una versione nuova, torna qui e tocca di nuovo **⬇️ Scarica ReChord**: si installa sopra "
+                    "la vecchia e tieni playlist e impostazioni." + (f" Versione più recente ora: **{versione}**." if versione else ""))
     st.caption("ReChord è software libero (GNU GPL-3.0) di @dabestakoh, derivato da BitChord di Kushagra Singh e collaboratori. "
                "Codice: https://github.com/dabestakoh/ReChord · Non è collegata a YouTube o Google.")
 
