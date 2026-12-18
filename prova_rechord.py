@@ -24,4 +24,5 @@ v(u.get("installa") and all(os.path.exists(u[k]) for k in ("play", "targa")), "v
 v("GPL-3.0" in u["bugiardino"] and "BitChord" in u["bugiardino"], "licenza e autori citati")
 v(RC_APRI.startswith("intent://#Intent;") and "package=com.music.rechord;" in RC_APRI and "browser_fallback_url" in RC_APRI, "«Apri ReChord» apre l'app Android")
 v("href='{RC_APRI}' target='_top'" in src and "rc_apri_app_js()" in src, "«Apri ReChord» aperto dalla pagina principale (dentro la finestra di Streamlit Cloud: faccina triste)")
+v("com.rechord.preview" in src and "Esporta dati" in src, "spiega come passare da ReChord Preview alla versione che si aggiorna")
 print(f"{ok}/{tot}")
