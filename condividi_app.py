@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""CONDIVIDI VITAMEMO (richiesta di Leo, 23/12/2026): un pulsante che pulsa di luce, con il simbolo e la scritta «SHARE», in alto a destra sulla schermata iniziale.
+"""CONDIVIDI VITAMEMO (richiesta di Leo, 23/12/2026): un pulsante che pulsa di luce, con il simbolo e la scritta «SHARE», al centro sotto i dodici pulsanti della schermata iniziale.
 Si tocca e si apre una finestra con: WhatsApp, Facebook, Email, Telegram, X e «Copia il link».
 • Si condivide solo l'indirizzo dell'app (CDV_LINK): MAI l'indirizzo della pagina aperta, che può contenere dati della sessione.
 • Facebook accetta soltanto il link (il testo lo scrive la persona); gli altri ricevono anche due righe di invito nella lingua scelta.
-• Il punto in cui sta il pulsante è CDV_ZONA, nei pixel dell'immagine della Home (720×1280): centro x, centro y, larghezza, altezza. Sporge un po' sopra il bordo dell'immagine.
+• Sta tra «Ciao, …: tocca un pulsante per entrare» e «Parcheggio / Dov'è l'auto»: il punto l'ha scelto Leo (23/12/2026), prima era in alto a destra.
 Lo disegna vm_schermata_home (vitamemo.py). Se questo file manca, la Home resta com'era. Prefisso dei nomi: cdv_ / CDV_.
 Icone dei servizi: Simple Icons (CC0)."""
 import html as _cdv_html
@@ -12,7 +12,7 @@ from urllib.parse import quote as _cdv_q
 import streamlit as st
 
 CDV_LINK = "https://appdispensapy-dnm9nfxduk9xb889put5xh.streamlit.app/"
-CDV_ZONA = (616, 14, 184, 60)
+CDV_MISURE = (124, 42)                      # larghezza e altezza del pulsante, in px
 CDV_SCRITTA = "SHARE"                       # uguale in tutte le lingue (Leo, 23/12/2026: «una scritta comprensibile a livello internazionale»)
 
 # titolo, spiegazione, email, copia, copiato, nota Facebook, oggetto dell'email, testo dell'invito
@@ -115,21 +115,17 @@ def cdv_dialogo():
 
 
 def _cdv_css():
-    x, y, w, h = CDV_ZONA
-    k = "html body .st-key-vm_home.st-key-vm_home .st-key-cdv_home.st-key-cdv_home"
-    return ("<style>html body .st-key-vm_home.st-key-vm_home{overflow:visible !important}.st-key-vm_home .vm-scena{border-radius:22px}"
-            # la fascia trasparente di Streamlit in cima copre il pulsante e si prende i tocchi: qui passano, tranne che sui suoi bottoni (Menu…)
-            "[data-testid='stHeader'],[data-testid='stHeader'] div{pointer-events:none !important}[data-testid='stHeader'] :is(button,a,[role='button'],button *,a *){pointer-events:auto !important}"      # il pulsante e la sua luce possono uscire dal bordo
-            + k + "{position:absolute !important;z-index:4;margin:0 !important;padding:0 !important;min-width:0 !important;"
-            f"left:{(x - w / 2) / 7.2:.3f}% !important;top:{(y - h / 2) / 12.8:.3f}% !important;width:{w / 7.2:.3f}% !important;height:{h / 12.8:.3f}% !important}}"
+    w, h = CDV_MISURE
+    k = "html body .st-key-cdv_home.st-key-cdv_home"
+    return ("<style>" + k + f"{{position:relative !important;width:{w}px !important;min-width:{w}px !important;height:{h}px !important;margin:0 auto !important;padding:0 !important;align-self:center !important}}"
             + k + " .stButton{width:100% !important;height:100% !important;margin:0 !important}"
             + k + " button{position:absolute !important;inset:0 !important;width:100% !important;height:100% !important;min-height:0 !important;padding:0 !important;margin:0 !important;"
             "border:2px solid #e6f9ff !important;border-radius:999px !important;color:transparent !important;cursor:pointer;-webkit-tap-highlight-color:transparent;"
             f"background:url(\"{_cdv_svg('condividi')}\") 9% 50%/auto 62% no-repeat,linear-gradient(180deg,#1b86d8 0,#0d5fb8 50%,#0a3f9e 100%) !important;"
             "animation:cdv-luce 1.8s ease-in-out infinite}"
-            + k + " button::before{content:'';position:absolute;inset:-9px -6px;border-radius:999px}"          # la zona da toccare è più larga del disegno
-            + k + f" button::after{{content:'{CDV_SCRITTA}';position:absolute;inset:0 9% 0 30%;display:flex;align-items:center;justify-content:center;pointer-events:none;"
-            "color:#fff;font:900 4cqw/1 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;letter-spacing:.04em;direction:ltr}"
+            + k + " button::before{content:'';position:absolute;inset:-7px -8px !important;border-radius:999px;background:none !important;border:0 !important;box-shadow:none !important;animation:none !important}"          # la zona da toccare è più larga del disegno
+            + k + f" button::after{{content:'{CDV_SCRITTA}';position:absolute !important;inset:0 9% 0 30% !important;display:flex !important;opacity:1 !important;background:none !important;border:0 !important;box-shadow:none !important;animation:none !important;transform:none !important;filter:none !important;align-items:center;justify-content:center;pointer-events:none;"
+            "color:#fff;font:900 16px/1 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;letter-spacing:.04em;direction:ltr}"
             + k + " button *{font-size:0 !important;color:transparent !important}"
             + k + " button:active{transform:scale(.92);animation:none}"
             + k + " button:focus-visible{outline:3px solid #fff !important;outline-offset:3px}"
@@ -141,6 +137,7 @@ def _cdv_css():
 
 
 def cdv_pulsante_home():
-    """Disegna il pulsante dentro l'immagine della Home. Restituisce True se è stato toccato: la finestra si apre dopo, fuori dall'immagine."""
+    """Disegna il pulsante nella Home e, se viene toccato, apre la finestra per condividere."""
     st.markdown(_cdv_css(), unsafe_allow_html=True)
-    return st.button("Share · " + CDV_TESTI[_cdv_lg()][0], key="cdv_home")
+    if st.button("Share · " + CDV_TESTI[_cdv_lg()][0], key="cdv_home"):
+        cdv_dialogo()

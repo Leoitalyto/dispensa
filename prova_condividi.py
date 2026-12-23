@@ -1,6 +1,5 @@
-"""Prova di «Condividi VitaMemo» (condividi_app.py e guida_agg_v2312.py): link giusti nelle 8 lingue, niente dati personali, pulsante fuori dai 12 della Home.
+"""Prova di «Condividi VitaMemo» (condividi_app.py e guida_agg_v2312.py): link giusti nelle 8 lingue, niente dati personali, pulsante al posto giusto nella Home.
 Uso: python3 prova_condividi.py (serve streamlit installato)."""
-import re
 from urllib.parse import parse_qs, urlsplit
 exec(compile(open("condividi_app.py", encoding="utf-8").read(), "condividi_app.py", "exec"))
 ok = tot = 0
@@ -13,9 +12,9 @@ for lg in CDV_TESTI:
     inv = CDV_TESTI[lg][7]
     v(list(d) == ["whatsapp", "facebook", "email", "telegram", "x"] and d["whatsapp"]["text"] == inv + "\n" + CDV_LINK and d["facebook"] == {"u": CDV_LINK}
       and d["email"] == {"subject": CDV_TESTI[lg][6], "body": inv + "\r\n" + CDV_LINK} and d["telegram"] == {"url": CDV_LINK, "text": inv} and d["x"] == {"text": inv, "url": CDV_LINK}, "link " + lg)
-zone = [tuple(map(int, m)) for m in re.findall(r'\("\w+", "[^"]+", (\d+), (\d+), (\d+), (\d+)\)', open("vitamemo.py", encoding="utf-8").read())]
-x, y, w, h = CDV_ZONA
-v(len(zone) == 12 and all(x + w / 2 <= a or x - w / 2 >= c or y + h / 2 <= b or y - h / 2 >= d_ for a, b, c, d_ in zone) and x + w / 2 <= 720, "il pulsante non copre nessuno dei 12 pulsanti")
+home = open("vitamemo.py", encoding="utf-8").read()
+home = home[home.index("def vm_schermata_home"):]
+v(home.index("vm-ciao") < home.index("cdv_pulsante_home()") < home.index("    _vm_riepilogo(sc)"), "il pulsante sta sotto «Ciao…» e prima di «Dov'è l'auto»")
 g = {"cdv_pulsante_home": 1, "GA_SCHEDE": {}, "GA_DOVE": {}, "GA_NOVITA": [], "_ga_applica": lambda: None, "tr": {}}
 g["ga_traduci"] = lambda lg, s, n: g["tr"].__setitem__(lg, (s, n))
 exec(compile(open("guida_agg_v2312.py", encoding="utf-8").read(), "guida_agg_v2312.py", "exec"), g)
