@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "VitaMemo",
+  "short_name": "VitaMemo",
+  "description": "Il tuo mondo, in ordine.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#04060d",
+  "background_color": "#04060d",
+  "icons": [
+    {"src": "vitamemo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "vitamemo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "vitamemo-adattabile-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "vitamemo-adattabile-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
