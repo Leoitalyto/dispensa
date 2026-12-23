@@ -17,7 +17,8 @@ if not st.session_state.get("_vm_no_ptr") and "_inietta" in globals():
     st.session_state["_vm_no_ptr"] = True
     try:
         _inietta("try{var d=window.top.document;if(!d.getElementById('vm-no-ptr')){var s=d.createElement('style');s.id='vm-no-ptr';"
-                 "s.textContent='html,body{overscroll-behavior-y:none !important}';d.head.appendChild(s)}}catch(e){}")
+                 "s.textContent='html,body{overscroll-behavior-y:none !important}';d.head.appendChild(s)}}catch(e){}"
+                 + (";" + ICA_JS if "ICA_JS" in globals() else ""))          # 23/12/2026: nome e icona di VitaMemo quando si installa (icona_app.py)
     except Exception:
         pass
 # NIENTE overscroll-behavior sugli elementi DENTRO le finestre (10/12/2026): «contain» su tutti gli elementi bloccava lo
