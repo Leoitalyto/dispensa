@@ -325,11 +325,14 @@ def vm_schermata_home():
         st.success(st.session_state.pop("messaggio"))
     with st.container(key="vm_home"):
         st.markdown(VM_SCENA, unsafe_allow_html=True)
+        condividi = "cdv_pulsante_home" in globals() and cdv_pulsante_home()          # il pulsante che pulsa di luce per condividere l'app (condividi_app.py)
         for sez, nome, *_resto in VM_ZONE:
             n = len(sc.get(sez, []))
             spenta = sez in spente
             etichetta = nome + (f": {n} " + ("avviso" if n == 1 else "avvisi") if n else "") + (" (non disponibile)" if spenta else "")
             st.button(etichetta, key=f"vmh_{sez}", on_click=vm_apri, args=(sez,), disabled=spenta)
+    if condividi:
+        cdv_dialogo()
     nome_persona = str((st.session_state.get("sess") or {}).get("nome") or "").strip()
     if nome_persona:
         st.markdown(f"<div class='vm-ciao'>Ciao, <b>{_h_vm.escape(nome_persona)}</b>: tocca un pulsante per entrare.</div>", unsafe_allow_html=True)
