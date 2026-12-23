@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Pagina per INSTALLARE VitaMemo (23/12/2026). Qui nome e icona sono di VitaMemo fin dal primo istante: la pagina principale online nasce con quelli
+     di Streamlit e icona_app.py li cambia dopo qualche secondo, quindi installando troppo presto usciva l'icona di Streamlit. Nessun dato personale. -->
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VitaMemo</title><meta name="theme-color" content="#04060d"><meta name="application-name" content="VitaMemo"><meta name="apple-mobile-web-app-title" content="VitaMemo">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="vitamemo-192.png"><link rel="apple-touch-icon" href="vitamemo-apple-180.png">
+<style>body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 22%,#0c2c66,#04060d 62%) #04060d;color:#eaf2ff;font:18px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+main{max-width:460px;margin:auto;padding:36px 22px;text-align:center}img{width:168px;height:168px}h1{margin:10px 0 18px;font-size:2rem}
+button,a{display:block;box-sizing:border-box;width:100%;padding:16px;margin:14px 0;border-radius:18px;font:800 1.15rem system-ui,sans-serif;text-decoration:none;cursor:pointer}
+button{border:2px solid #e6f9ff;background:linear-gradient(#1b86d8,#0a3f9e);color:#fff;box-shadow:0 0 20px 4px rgba(110,225,255,.6)}a{border:1px solid #5c86c0;color:#cfe6ff}
+.r{padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.09);text-align:start;margin:14px 0}[hidden]{display:none}</style></head>
+<body><main><img src="vitamemo-512.png" alt=""><h1>VitaMemo</h1>
+<div class="r" id="v"></div><button id="b" hidden></button><div class="r" id="p"></div><div class="r" id="f" hidden></div><a id="a" href="/"></a></main>
+<script>
+var T={ // installa | togli la vecchia | Android | iPhone | fatto | apri
+it:["Installa VitaMemo","Se hai già sul telefono l'icona di Streamlit, prima toglila: tienila premuta, poi «Disinstalla» o «Rimuovi».","In Chrome: menu ⋮ in alto a destra, poi «Aggiungi a schermata Home» o «Installa app».","In Safari: tocca Condividi, poi «Aggiungi alla schermata Home».","Fatto: cerca il mondo di VitaMemo fra le tue app.","Apri VitaMemo"],
+en:["Install VitaMemo","If the Streamlit icon is already on your phone, remove it first: hold it, then “Uninstall” or “Remove”.","In Chrome: menu ⋮ at the top right, then “Add to Home screen” or “Install app”.","In Safari: tap Share, then “Add to Home Screen”.","Done: look for the VitaMemo globe among your apps.","Open VitaMemo"],
+es:["Instalar VitaMemo","Si ya tienes el icono de Streamlit en el teléfono, quítalo antes: mantenlo pulsado y elige «Desinstalar» o «Quitar».","En Chrome: menú ⋮ arriba a la derecha y «Añadir a pantalla de inicio» o «Instalar aplicación».","En Safari: toca Compartir y «Añadir a pantalla de inicio».","Listo: busca el mundo de VitaMemo entre tus aplicaciones.","Abrir VitaMemo"],
+fr:["Installer VitaMemo","Si l'icône de Streamlit est déjà sur ton téléphone, enlève-la d'abord : appui long, puis « Désinstaller » ou « Supprimer ».","Dans Chrome : menu ⋮ en haut à droite, puis « Ajouter à l'écran d'accueil » ou « Installer l'application ».","Dans Safari : touche Partager, puis « Sur l'écran d'accueil ».","C'est fait : cherche le globe de VitaMemo parmi tes applis.","Ouvrir VitaMemo"],
+de:["VitaMemo installieren","Ist das Streamlit-Symbol schon auf deinem Handy, entferne es zuerst: gedrückt halten, dann „Deinstallieren“ oder „Entfernen“.","In Chrome: Menü ⋮ oben rechts, dann „Zum Startbildschirm hinzufügen“ oder „App installieren“.","In Safari: Teilen antippen, dann „Zum Home-Bildschirm“.","Fertig: Suche die VitaMemo-Weltkugel unter deinen Apps.","VitaMemo öffnen"],
+pt:["Instalar o VitaMemo","Se já tem o ícone do Streamlit no telemóvel, retire-o primeiro: mantenha-o premido e escolha «Desinstalar» ou «Remover».","No Chrome: menu ⋮ em cima à direita, depois «Adicionar ao ecrã principal» ou «Instalar app».","No Safari: toque em Partilhar, depois «Adicionar ao ecrã principal».","Feito: procure o mundo do VitaMemo entre as suas apps.","Abrir o VitaMemo"],
+ro:["Instalează VitaMemo","Dacă ai deja pictograma Streamlit pe telefon, scoate-o întâi: ține apăsat, apoi „Dezinstalează” sau „Elimină”.","În Chrome: meniul ⋮ din dreapta sus, apoi „Adaugă pe ecranul de pornire” sau „Instalează aplicația”.","În Safari: atinge Partajare, apoi „Adaugă la ecranul principal”.","Gata: caută globul VitaMemo printre aplicațiile tale.","Deschide VitaMemo"],
+ar:["تثبيت VitaMemo","إذا كانت أيقونة Streamlit موجودة على هاتفك فأزلها أولاً: اضغط عليها مطولاً ثم «إلغاء التثبيت» أو «إزالة».","في Chrome: القائمة ⋮ في الأعلى، ثم «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».","في Safari: اضغط مشاركة ثم «إضافة إلى الشاشة الرئيسية».","تم: ابحث عن كرة VitaMemo الأرضية بين تطبيقاتك.","افتح VitaMemo"]};
+var l=(navigator.language||'it').slice(0,2),t=T[l]||T.en,$=function(i){return document.getElementById(i)},ev=null;
+document.documentElement.lang=T[l]?l:'en';if(l==='ar')document.documentElement.dir='rtl';
+var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+$('b').textContent=t[0];$('v').textContent=t[1];$('p').textContent=t[ios?3:2];$('f').textContent='✅ '+t[4];$('a').textContent=t[5];
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;$('b').hidden=false});
+window.addEventListener('appinstalled',function(){$('b').hidden=$('p').hidden=$('v').hidden=true;$('f').hidden=false});
+$('b').onclick=function(){if(ev){ev.prompt();ev=null;$('b').hidden=true}};
+</script></body></html>
