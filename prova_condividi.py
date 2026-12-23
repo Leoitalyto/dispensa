@@ -14,8 +14,8 @@ for lg in CDV_TESTI:
     v(list(d) == ["whatsapp", "facebook", "email", "telegram", "x"] and d["whatsapp"]["text"] == inv + "\n" + CDV_LINK and d["facebook"] == {"u": CDV_LINK}
       and d["email"] == {"subject": CDV_TESTI[lg][6], "body": inv + "\r\n" + CDV_LINK} and d["telegram"] == {"url": CDV_LINK, "text": inv} and d["x"] == {"text": inv, "url": CDV_LINK}, "link " + lg)
 zone = [tuple(map(int, m)) for m in re.findall(r'\("\w+", "[^"]+", (\d+), (\d+), (\d+), (\d+)\)', open("vitamemo.py", encoding="utf-8").read())]
-x, y, r = CDV_ZONA[0], CDV_ZONA[1], CDV_ZONA[2] / 2
-v(len(zone) == 12 and all((max(a - x, 0, x - c) ** 2 + max(b - y, 0, y - d_) ** 2) ** .5 >= r for a, b, c, d_ in zone), "il pulsante non copre nessuno dei 12 pulsanti")
+x, y, w, h = CDV_ZONA
+v(len(zone) == 12 and all(x + w / 2 <= a or x - w / 2 >= c or y + h / 2 <= b or y - h / 2 >= d_ for a, b, c, d_ in zone) and x + w / 2 <= 720, "il pulsante non copre nessuno dei 12 pulsanti")
 g = {"cdv_pulsante_home": 1, "GA_SCHEDE": {}, "GA_DOVE": {}, "GA_NOVITA": [], "_ga_applica": lambda: None, "tr": {}}
 g["ga_traduci"] = lambda lg, s, n: g["tr"].__setitem__(lg, (s, n))
 exec(compile(open("guida_agg_v2312.py", encoding="utf-8").read(), "guida_agg_v2312.py", "exec"), g)

@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""CONDIVIDI VITAMEMO (richiesta di Leo, 23/12/2026): un pulsante tondo che pulsa di luce sulla schermata iniziale.
+"""CONDIVIDI VITAMEMO (richiesta di Leo, 23/12/2026): un pulsante che pulsa di luce, con il simbolo e la scritta «SHARE», in alto a destra sulla schermata iniziale.
 Si tocca e si apre una finestra con: WhatsApp, Facebook, Email, Telegram, X e «Copia il link».
 • Si condivide solo l'indirizzo dell'app (CDV_LINK): MAI l'indirizzo della pagina aperta, che può contenere dati della sessione.
 • Facebook accetta soltanto il link (il testo lo scrive la persona); gli altri ricevono anche due righe di invito nella lingua scelta.
-• Il punto in cui sta il pulsante è CDV_ZONA, nei pixel dell'immagine della Home (720×1280): centro x, centro y, diametro.
+• Il punto in cui sta il pulsante è CDV_ZONA, nei pixel dell'immagine della Home (720×1280): centro x, centro y, larghezza, altezza. Sporge un po' sopra il bordo dell'immagine.
 Lo disegna vm_schermata_home (vitamemo.py). Se questo file manca, la Home resta com'era. Prefisso dei nomi: cdv_ / CDV_.
 Icone dei servizi: Simple Icons (CC0)."""
 import html as _cdv_html
@@ -12,7 +12,8 @@ from urllib.parse import quote as _cdv_q
 import streamlit as st
 
 CDV_LINK = "https://appdispensapy-dnm9nfxduk9xb889put5xh.streamlit.app/"
-CDV_ZONA = (668, 46, 72)
+CDV_ZONA = (616, 14, 184, 60)
+CDV_SCRITTA = "SHARE"                       # uguale in tutte le lingue (Leo, 23/12/2026: «una scritta comprensibile a livello internazionale»)
 
 # titolo, spiegazione, email, copia, copiato, nota Facebook, oggetto dell'email, testo dell'invito
 CDV_TESTI = {
@@ -114,27 +115,32 @@ def cdv_dialogo():
 
 
 def _cdv_css():
-    x, y, d = CDV_ZONA
+    x, y, w, h = CDV_ZONA
     k = "html body .st-key-vm_home.st-key-vm_home .st-key-cdv_home.st-key-cdv_home"
-    return ("<style>" + k + "{position:absolute !important;z-index:4;margin:0 !important;padding:0 !important;min-width:0 !important;"
-            f"left:{(x - d / 2) / 7.2:.3f}% !important;top:{(y - d / 2) / 12.8:.3f}% !important;width:{d / 7.2:.3f}% !important;height:{d / 12.8:.3f}% !important}}"
+    return ("<style>html body .st-key-vm_home.st-key-vm_home{overflow:visible !important}.st-key-vm_home .vm-scena{border-radius:22px}"
+            # la fascia trasparente di Streamlit in cima copre il pulsante e si prende i tocchi: qui passano, tranne che sui suoi bottoni (Menu…)
+            "[data-testid='stHeader'],[data-testid='stHeader'] div{pointer-events:none !important}[data-testid='stHeader'] :is(button,a,[role='button'],button *,a *){pointer-events:auto !important}"      # il pulsante e la sua luce possono uscire dal bordo
+            + k + "{position:absolute !important;z-index:4;margin:0 !important;padding:0 !important;min-width:0 !important;"
+            f"left:{(x - w / 2) / 7.2:.3f}% !important;top:{(y - h / 2) / 12.8:.3f}% !important;width:{w / 7.2:.3f}% !important;height:{h / 12.8:.3f}% !important}}"
             + k + " .stButton{width:100% !important;height:100% !important;margin:0 !important}"
             + k + " button{position:absolute !important;inset:0 !important;width:100% !important;height:100% !important;min-height:0 !important;padding:0 !important;margin:0 !important;"
-            "border:2px solid #e6f9ff !important;border-radius:50% !important;color:transparent !important;cursor:pointer;-webkit-tap-highlight-color:transparent;"
-            f"background:url(\"{_cdv_svg('condividi')}\") 46% 50%/54% no-repeat,radial-gradient(circle at 35% 28%,#5fe3ff 0,#1593e6 45%,#0a3f9e 100%) !important;"
+            "border:2px solid #e6f9ff !important;border-radius:999px !important;color:transparent !important;cursor:pointer;-webkit-tap-highlight-color:transparent;"
+            f"background:url(\"{_cdv_svg('condividi')}\") 9% 50%/auto 62% no-repeat,linear-gradient(180deg,#1b86d8 0,#0d5fb8 50%,#0a3f9e 100%) !important;"
             "animation:cdv-luce 1.8s ease-in-out infinite}"
-            + k + " button::before{content:'';position:absolute;inset:-9px;border-radius:50%}"          # la zona da toccare è più larga del disegno
+            + k + " button::before{content:'';position:absolute;inset:-9px -6px;border-radius:999px}"          # la zona da toccare è più larga del disegno
+            + k + f" button::after{{content:'{CDV_SCRITTA}';position:absolute;inset:0 9% 0 30%;display:flex;align-items:center;justify-content:center;pointer-events:none;"
+            "color:#fff;font:900 4cqw/1 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;letter-spacing:.04em;direction:ltr}"
             + k + " button *{font-size:0 !important;color:transparent !important}"
             + k + " button:active{transform:scale(.92);animation:none}"
             + k + " button:focus-visible{outline:3px solid #fff !important;outline-offset:3px}"
             # l'onda di luce che si allarga dal bordo e svanisce
-            + k + "::after{content:'';position:absolute;inset:0;border-radius:50%;pointer-events:none;border:2px solid rgba(120,225,255,.95);animation:cdv-onda 1.8s ease-out infinite}"
+            + k + "::after{content:'';position:absolute;inset:0;border-radius:999px;pointer-events:none;border:2px solid rgba(120,225,255,.95);animation:cdv-onda 1.8s ease-out infinite}"
             "@keyframes cdv-luce{0%,100%{box-shadow:0 0 6px 1px rgba(90,210,255,.6);filter:brightness(1)}50%{box-shadow:0 0 20px 7px rgba(110,225,255,.95);filter:brightness(1.3)}}"
-            "@keyframes cdv-onda{0%{transform:scale(1);opacity:.9}100%{transform:scale(1.65);opacity:0}}"
+            "@keyframes cdv-onda{0%{transform:scale(1);opacity:.9}100%{transform:scale(1.22,1.7);opacity:0}}"
             "@media (prefers-reduced-motion:reduce){" + k + " button," + k + "::after{animation:none !important}" + k + " button{box-shadow:0 0 14px 4px rgba(110,225,255,.8) !important}}</style>")
 
 
 def cdv_pulsante_home():
     """Disegna il pulsante dentro l'immagine della Home. Restituisce True se è stato toccato: la finestra si apre dopo, fuori dall'immagine."""
     st.markdown(_cdv_css(), unsafe_allow_html=True)
-    return st.button(CDV_TESTI[_cdv_lg()][0], key="cdv_home")
+    return st.button("Share · " + CDV_TESTI[_cdv_lg()][0], key="cdv_home")
