@@ -25,7 +25,7 @@ with sync_playwright() as p:
         cdp = ctx.new_cdp_session(pg)
         def controlla(dove):
             m = cdp.send("Page.getAppManifest"); d = json.loads(m.get("data") or "{}")
-            v(m["url"].endswith("app/static/icona/manifest.json") and d.get("name") == "VitaMemo" and not m["errors"], tag + dove + ": nome VitaMemo, manifesto senza errori")
+            v(m["url"].endswith("app/static/icona/manifest.json") and d.get("name") == d.get("short_name") == "VITAMEMO" and not m["errors"], tag + dove + ": nome VITAMEMO, manifesto senza errori")
             e = [x["errorId"] for x in cdp.send("Page.getInstallabilityErrors")["installabilityErrors"] if x["errorId"] != "in-incognito"]
             v(not e, tag + dove + f": il browser la dichiara installabile {e or ''}")
             return m, d
@@ -45,7 +45,7 @@ with sync_playwright() as p:
     for dev, lg, parola in (("Pixel 7", "it-IT", "Chrome"), ("iPhone 14", "ar-SA", "Safari")):
         ctx = b.new_context(**p.devices[dev], locale=lg); pg = ctx.new_page()
         pg.goto(B + "/app/static/icona/installa.html"); cdp = ctx.new_cdp_session(pg); m = cdp.send("Page.getAppManifest"); d = json.loads(m.get("data") or "{}")
-        v(d.get("name") == "VitaMemo" and d["id"] == "/vitamemo" and not m["errors"], f"[installa {lg}] manifesto di VitaMemo, diverso da quello di Streamlit")
+        v(d.get("name") == d.get("short_name") == "VITAMEMO" and d["id"] == "/vitamemo" and not m["errors"], f"[installa {lg}] manifesto di VitaMemo, diverso da quello di Streamlit")
         e = [x["errorId"] for x in cdp.send("Page.getInstallabilityErrors")["installabilityErrors"] if x["errorId"] != "in-incognito"]
         v(not e and parola in pg.locator("#p").inner_text() and pg.evaluate("document.documentElement.scrollWidth<=innerWidth"), f"[installa {lg}] installabile, istruzioni giuste {e or ''}")
         pg.evaluate("()=>{var e=new Event('beforeinstallprompt');e.prompt=()=>{window.__ok=1};window.dispatchEvent(e)}")
