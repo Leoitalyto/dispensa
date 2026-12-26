@@ -358,6 +358,9 @@ def _fa_modulo_medicinale(pid, med_id=None):
                 sc_.setdefault("storico", []).append({"quando": datetime.now().strftime("%Y-%m-%d %H:%M"),
                                                       "testo": f"Dal modulo: {float(quantita):g} dal {avvio_sc.strftime('%d/%m/%Y')}"})
                 sc_["storico"] = sc_["storico"][-30:]
+                asr_nuovo_conteggio(x, sc_nuova["avvio"])
+            elif not sc_nuova.get("attiva") and (sc_.get("attiva") or float(quantita) != float(m.get("quantita") or 0)):
+                asr_nuovo_conteggio(x)
             if sc_nuova.get("attiva") or sc_:
                 sc_.update(sc_nuova)
             if not sc_:
@@ -626,6 +629,10 @@ def schermata_farmacia():
     pid = st.selectbox("👤 Profilo", list(nomi),
                        format_func=lambda i: nomi[i] + (f" · 🩸 {gruppi_p[i]}" if gruppi_p.get(i) else ""),
                        key="fa_profilo")
+    _zona("msg")                                         # in apertura di Salute, in alto: il bottone neon (salute_assunzioni.py)
+    with globals().pop("_asr_posto", None) or st.container():
+        asr_pulsante(pid, nomi[pid])
+    asr_controllo_scorte(f, pid)
     _zona("riga")
     _fa_riga_profilo(profili, pid, nomi[pid], gruppi_p.get(pid))
 
@@ -791,23 +798,21 @@ def _fa_chiave(t_, d, ora):
 
 
 def _fa_segna(f, pid, t_, d, ora, presa):
-    k = _fa_chiave(t_, d, ora)
-    nome = _fa_nome_med(f, t_.get("med"), t_.get("nome_med", ""))
-
+    """presa: True = presa adesso, False = annulla la registrazione, None = dimenticata (salute_assunzioni.py)."""
     def _m(f):
-        reg = f.setdefault("registro", {})
         if presa:
-            reg[k] = {"t": t_["id"], "p": pid, "d": d.isoformat(), "o": ora, "nome": nome,
-                      "q": t_.get("quantita", ""), "quando": adesso().isoformat(timespec="minutes")}
+            asr_conferma(f, pid, t_, d, ora, adesso())
+        elif presa is None:
+            asr_salta(f, pid, t_, d, ora, adesso())
         else:
-            reg.pop(k, None)
+            asr_annulla(f, _fa_chiave(t_, d, ora))
     _fa_salva(_m, "Salute: assunzione")
 
 
 def _fa_riga_dose(f, pid, d, ora, t_, ora_adesso, prefisso):
     k = _fa_chiave(t_, d, ora)
     reg = f.get("registro", {}).get(k)
-    presa = bool(reg)
+    presa, saltata = bool(reg), k in (f.get("saltate") or {})
     momento = datetime.fromisoformat(f"{d.isoformat()}T{ora}")
     if presa:
         try:
@@ -815,8 +820,10 @@ def _fa_riga_dose(f, pid, d, ora, t_, ora_adesso, prefisso):
         except Exception:
             dettaglio = ""
         stato, colore = f"✅ PRESA{dettaglio}", "#2e7d32"
-    elif momento <= ora_adesso:
-        stato, colore = ("⚠️ DA PRENDERE", "#e65100") if d == ora_adesso.date() else ("❌ NON REGISTRATA", "#b71c1c")
+    elif saltata:
+        stato, colore = "❌ DIMENTICATA", "#b71c1c"
+    elif momento <= ora_adesso:                              # 26/12/2026, regola di Leo: una dose prevista e non segnata vale sempre come presa
+        stato, colore = "☑️ CONSIDERATA PRESA", "#00695c"
     else:
         stato, colore = "⏳ Più tardi", "#555"
     nome = _fa_nome_med(f, t_.get("med"), t_.get("nome_med", ""))
@@ -826,15 +833,20 @@ def _fa_riga_dose(f, pid, d, ora, t_, ora_adesso, prefisso):
                     f"<b>{ora}</b> · 💊 <b>{html.escape(nome)}</b>" + (f" · {html.escape(q)}" if q else ""),
                     unsafe_allow_html=True)
         if d <= ora_adesso.date():
-            if st.button("↩ Annulla" if presa else "✔ Ho preso la medicina", key=f"fa_d_{prefisso}_{k}",
-                         type="secondary" if presa else "primary", width="stretch"):
+            segnata = presa or saltata
+            c1, c2 = (st.container(), None) if saltata or momento > ora_adesso else st.columns(2, gap="small")
+            tocco = c1.button("↩ Annulla" if segnata else "✔ Ho preso la medicina", key=f"fa_d_{prefisso}_{k}",
+                              type="secondary" if segnata else "primary", width="stretch")
+            dimenticata = c2.button("❌ Dimenticata", key=f"fa_s_{prefisso}_{k}", width="stretch") if c2 is not None else False
+            if tocco or dimenticata:
                 try:
-                    _fa_segna(f, pid, t_, d, ora, not presa)
+                    _fa_segna(f, pid, t_, d, ora, None if dimenticata else not segnata)
                 except Exception as e:
                     st.error(f"Non sono riuscito a salvare: {e}")
                     return
                 st.session_state["fa_msg"] = (
-                    "↩ Registrazione annullata." if presa else
+                    f"❌ {nome} delle {ora} segnata come dimenticata." if dimenticata else
+                    "↩ Registrazione annullata." if segnata else
                     f"✅ Registrato: {nome} delle {ora}, segnata alle {adesso().strftime('%H:%M')}. "
                     "Resta nello storico e nel report per il medico.")
                 st.rerun()
@@ -909,15 +921,17 @@ def _fa_dialogo_terapia(pid, ter_id=None):
 def _fa_dialogo_elimina_terapia(ter_id, nome):
     st.write(f"Vuoi eliminare il programma di **{nome}**?")
     st.caption("Di solito le assunzioni già registrate restano nello storico. Se vuoi solo fermarlo, "
-               "è meglio mettere lo stato «Sospesa» o «Terminata».")
+               "è meglio mettere lo stato «Sospesa» o «Terminata»: eliminandolo, le dosi non segnate e considerate prese "
+               "spariscono dall'estratto conto.")
     anche_storico = st.checkbox("Elimina anche le assunzioni già registrate di questo programma (per esempio se era solo una prova)",
                                 key="fa_del_ter_storico_" + ter_id)
     c1, c2 = st.columns(2)
     if c1.button("Sì, elimina", type="primary", width="stretch"):
         def _m(f):
-            f["terapie"] = [x for x in f.get("terapie", []) if x["id"] != ter_id]
             if anche_storico:
-                f["registro"] = {k: v for k, v in (f.get("registro") or {}).items() if v.get("t") != ter_id}
+                for k in [k for reg in ("registro", "saltate") for k, v in (f.get(reg) or {}).items() if v.get("t") == ter_id]:
+                    asr_annulla(f, k)
+            f["terapie"] = [x for x in f.get("terapie", []) if x["id"] != ter_id]
         try:
             _fa_salva(_m, "Salute: terapia eliminata")
         except Exception as e:
@@ -933,14 +947,8 @@ def _fa_tab_terapie(f, pid, nomi, oggi_):
     ora_adesso = adesso()
     st.subheader("📍 Oggi")
     dosi = _fa_dosi_giorno(f, pid, oggi_)
-    in_ritardo = [1 for ora, t_ in dosi
-                  if _fa_chiave(t_, oggi_, ora) not in f.get("registro", {})
-                  and datetime.fromisoformat(f"{oggi_.isoformat()}T{ora}") < ora_adesso]
-    if in_ritardo:
-        n_r = len(in_ritardo)
-        st.warning(f"⏰ {nomi[pid]}: {n_r} assunzione DA PRENDERE." if n_r == 1
-                   else f"⏰ {nomi[pid]}: {n_r} assunzioni DA PRENDERE.")
-        st.caption("Quando l'hai presa tocca «✔ Ho preso la medicina»: viene salvata da sola nello storico e nel report per il medico.")
+    if dosi:
+        st.caption("Le dosi previste valgono sempre come prese. Tocca «✔ Ho preso la medicina» se vuoi confermare l'ora esatta, «❌ Dimenticata» se non l'hai presa.")
     if not dosi:
         st.caption("Nessuna assunzione programmata per oggi.")
     for ora, t_ in dosi:
@@ -988,6 +996,8 @@ def _fa_tab_terapie(f, pid, nomi, oggi_):
                         f"{html.escape(t_.get('quantita', ''))} · {', '.join(t_.get('orari', []))}  \n"
                         f"{giorni} · {periodo}"
                         + (f"  \n📝 {html.escape(t_['note'])}" if t_.get("note") else ""))
+            if t_.get("stato", "attiva") != "terminata" and st.button("▶️ Riprendi terapia" if t_.get("stato") == "sospesa" else "⏸️ Sospendi terapia", key="fa_sos_" + t_["id"], width="stretch"):
+                asr_apri_stato(pid, t_["id"])
             b1, b2 = st.columns(2, gap="small")
             if b1.button("Elimina", icon=":material/delete:", key="fa_elt_" + t_["id"], width="stretch"):
                 _fa_dialogo_elimina_terapia(t_["id"], nome)
@@ -1111,7 +1121,8 @@ def _fa_elimina_profilo(f, pid):
         f["profili"] = [p for p in f["profili"] if p["id"] != pid]
         for chiave in ("medicinali", "terapie", "prescrizioni", "visite", "vaccinazioni", "documenti"):
             f[chiave] = [x for x in f.get(chiave, []) if x.get("profilo", "p0") != pid]
-        f["registro"] = {k: r for k, r in (f.get("registro") or {}).items() if r.get("p", "p0") != pid}
+        for chiave in ("registro", "saltate"):
+            f[chiave] = {k: r for k, r in (f.get(chiave) or {}).items() if r.get("p", "p0") != pid}
         (f.get("vaccini_doc") or {}).pop(pid, None)
         (f.get("allergie") or {}).pop(pid, None)
         (f.get("evitare") or {}).pop(pid, None)
@@ -1716,6 +1727,7 @@ def _fa_esporta(f, pid, nomi):
         dati["allergie_dichiarate"] = (f.get("allergie") or {}).get(pid, [])
         dati["farmaci_da_evitare"] = fe_lista(f, pid)
         dati["registro_assunzioni"] = [r for r in (f.get("registro") or {}).values() if r.get("p", "p0") == pid]
+        dati["assunzioni_dimenticate"] = [r for r in (f.get("saltate") or {}).values() if r.get("p", "p0") == pid]
         if "stt_dati_completi" in globals():                                          # anche i dati nuovi: documenti sanitari, parametri, controlli, esenzioni, medici, dati per l'emergenza
             try:
                 dati.update({"tutto_il_resto": stt_dati_completi(f, pid)})
@@ -2132,30 +2144,38 @@ def _fa_blocco_avvisi():
 # REPORT PER IL MEDICO: assunzioni previste e registrate, da scaricare e stampare
 # =====================================================================
 def _fa_righe_report(f, pid, da, a, adesso_):
-    """Una riga per ogni assunzione prevista nel periodo (più quelle registrate fuori dal programma attuale)."""
-    registro = f.get("registro") or {}
+    """Una riga per ogni assunzione prevista nel periodo, più quelle in più. Una dose prevista, passata e non segnata vale come presa («Considerata presa»)."""
+    registro, saltate = f.get("registro") or {}, f.get("saltate") or {}
     righe, viste = [], set()
+
+    def _quando(r):
+        try:
+            return datetime.fromisoformat(r.get("quando") or "")
+        except ValueError:
+            return None
     giorno = da
     while giorno <= a:
         for ora, t_ in _fa_dosi_giorno(f, pid, giorno):
             k = _fa_chiave(t_, giorno, ora)
             viste.add(k)
             nome = _fa_nome_med(f, t_.get("med"), t_.get("nome_med", ""))
-            reg = registro.get(k)
-            if reg:
-                stato, nota = "Presa", reg.get("quando", "").replace("T", " ")
-            elif datetime.fromisoformat(f"{giorno.isoformat()}T{ora}") < adesso_:
-                stato, nota = "Non registrata", ""
-            else:
-                stato, nota = "Da fare", ""
-            righe.append({"data": giorno, "ora": ora, "medicinale": nome, "quantita": t_.get("quantita", ""),
-                          "stato": stato, "registrata": nota})
+            reg = registro.get(k) or saltate.get(k) or {}
+            stato = ("Confermata" if k in registro else "Dimenticata" if k in saltate else
+                     "Considerata presa" if datetime.fromisoformat(f"{giorno.isoformat()}T{ora}") <= adesso_ else "Da fare")
+            righe.append({"data": giorno, "ora": ora, "medicinale": nome, "quantita": t_.get("quantita", ""), "stato": stato,
+                          "registrata": reg.get("quando", "").replace("T", " "), "quando": _quando(reg), "t": t_["id"]})
         giorno += timedelta(days=1)
-    for k, r in registro.items():                       # registrate, ma il programma è stato poi cambiato o eliminato
-        d_ = _fa_data(r.get("d"))
-        if k not in viste and r.get("p", "p0") == pid and d_ and da <= d_ <= a:
-            righe.append({"data": d_, "ora": r.get("o", ""), "medicinale": r.get("nome", ""),
-                          "quantita": r.get("q", ""), "stato": "Presa", "registrata": r.get("quando", "").replace("T", " ")})
+    for reg_, stato in ((registro, "Confermata"), (saltate, "Dimenticata")):      # in più, oppure il programma è stato poi cambiato o eliminato
+        for k, r in reg_.items():
+            d_ = _fa_data(r.get("d"))
+            if k in viste or r.get("p", "p0") != pid or not d_ or not da <= d_ <= a:
+                continue
+            if not r.get("extra"):                      # l'orario del programma è cambiato dopo: questa dose prende il posto di una «considerata presa» di quel giorno
+                doppia = next((x for x in righe if x["stato"] == "Considerata presa" and x["data"] == d_ and x["t"] == r.get("t")), None)
+                if doppia:
+                    righe.remove(doppia)
+            righe.append({"data": d_, "ora": r.get("o", ""), "medicinale": r.get("nome", ""), "quantita": r.get("q", ""), "stato": "In più" if r.get("extra") else stato,
+                          "registrata": r.get("quando", "").replace("T", " "), "quando": _quando(r), "t": r.get("t")})
     righe.sort(key=lambda x: (x["data"], x["ora"]))
     return righe
 
@@ -2190,8 +2210,8 @@ table{{border-collapse:collapse;width:100%;font-size:.85rem}}th,td{{border:1px s
 {blocco_san}
 <h2>Terapie attive</h2><table><tr><th>Medicinale</th><th>Quantità</th><th>Giorni</th><th>Orari</th><th>Periodo</th><th>Note</th></tr>{t_ter}</table>
 <h2>Assunzioni</h2><table><tr><th>Data</th><th>Ora prevista</th><th>Medicinale</th><th>Quantità</th><th>Stato</th><th>Registrata il</th></tr>{t_dosi}</table>
-<p class="nota">Documento creato dall'app «VitaMemo» con i dati inseriti dall'utente. «Presa» significa che la persona ha toccato
-il pulsante nell'app: non è verificato da un medico o da un farmacista.</p></body></html>"""
+<p class="nota">Documento creato dall'app «VitaMemo» con i dati inseriti dall'utente. «Confermata» significa che la persona ha toccato
+il pulsante nell'app; «Considerata presa» che la dose era prevista e nessuno ha segnato il contrario: non è verificato da un medico o da un farmacista.</p></body></html>"""
 
 
 def _fa_report_medico(f, pid, nomi, oggi_):
@@ -2209,13 +2229,11 @@ def _fa_report_medico(f, pid, nomi, oggi_):
             return
         righe = _fa_righe_report(f, pid, da, a, adesso())
         previste = [r for r in righe if r["stato"] != "Da fare"]
-        prese = sum(1 for r in previste if r["stato"] == "Presa")
-        non_reg = sum(1 for r in previste if r["stato"] == "Non registrata")
-        perc = f" ({round(100 * prese / len(previste))}%)" if previste else ""
-        riepilogo = f"{len(previste)} assunzioni previste · {prese} registrate come prese{perc} · {non_reg} non registrate"
+        quante = lambda s: sum(1 for r in previste if r["stato"] == s)
+        riepilogo = (f"{len(previste) - quante('Dimenticata')} assunzioni · {quante('Confermata')} confermate · {quante('Considerata presa')} previste e considerate prese · "
+                     f"{quante('In più')} in più · {quante('Dimenticata')} dimenticate")
         st.markdown(f"**{html.escape(nomi[pid])}** · {riepilogo}")
-        st.caption("«Non registrata» vuol dire che nell'app non è stato toccato «✔ Ho preso la medicina»: può darsi che la dose sia stata "
-                   "presa e non segnata.")
+        st.caption("«Considerata presa» vuol dire che la dose era prevista e nessuno ha segnato il contrario; «Confermata» che è stata segnata nell'app.")
         if righe:
             st.dataframe(pd.DataFrame([{"Data": data_it(r["data"].isoformat()), "Ora": r["ora"], "Medicinale": r["medicinale"],
                                         "Quantità": r["quantita"], "Stato": r["stato"], "Registrata il": r["registrata"]}
@@ -2660,7 +2678,7 @@ def _fa_calendario_mese(f, pid, oggi_):
         anno = c1.selectbox("Anno", anni, index=anni.index(oggi_.year), key="fa_cal_anno")
         mese = c2.selectbox("Mese", list(range(1, 13)), format_func=lambda i: MESI_IT[i - 1], index=oggi_.month - 1,
                             key="fa_cal_mese")
-        registro = f.get("registro") or {}
+        saltate = f.get("saltate") or {}
         righe_html = ""
         con_dosi = []
         for sett in _cal.Calendar(firstweekday=0).monthdayscalendar(anno, mese):
@@ -2672,7 +2690,7 @@ def _fa_calendario_mese(f, pid, oggi_):
                 d = date(anno, mese, giorno)
                 dosi = _fa_dosi_giorno(f, pid, d)
                 tot = len(dosi)
-                prese = sum(1 for ora, t_ in dosi if _fa_chiave(t_, d, ora) in registro)
+                prese = tot - sum(1 for ora, t_ in dosi if _fa_chiave(t_, d, ora) in saltate)
                 if tot:
                     con_dosi.append(giorno)
                 if not tot:
@@ -2681,7 +2699,7 @@ def _fa_calendario_mese(f, pid, oggi_):
                     sfondo, testo = "background:#e3f2fd;", f"⏳ {tot}"
                 elif prese == tot:
                     sfondo, testo = "background:#c8e6c9;", f"✅ {prese}/{tot}"
-                elif prese == 0 and d < oggi_:
+                elif prese == 0:
                     sfondo, testo = "background:#ffcdd2;", f"❌ 0/{tot}"
                 else:
                     sfondo, testo = "background:#ffe0b2;", f"⚠️ {prese}/{tot}"
@@ -2690,7 +2708,7 @@ def _fa_calendario_mese(f, pid, oggi_):
             righe_html += "</tr>"
         st.markdown("<table class='cm'><tr>" + "".join(f"<th>{g}</th>" for g in GIORNI_SETT) + "</tr>" + righe_html + "</table>",
                     unsafe_allow_html=True)
-        st.caption("✅ tutte prese · ⚠️ alcune da registrare · ❌ nessuna registrata · ⏳ ancora da fare. "
+        st.caption("✅ tutte prese (anche quelle previste e non segnate) · ⚠️ alcune dimenticate · ❌ tutte dimenticate · ⏳ ancora da fare. "
                    "Scegli un giorno qui sotto per vedere le assunzioni e segnarle.")
         if not con_dosi:
             st.caption("Nessuna assunzione programmata in questo mese.")

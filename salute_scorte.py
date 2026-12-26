@@ -157,11 +157,19 @@ def scorta_calcola(med, terapie, pid, oggi_):
         if freq is not None:
             return freq["dose"] if _scorta_e_giorno_di_dose(freq, prima, d) else 0.0
         return manuale if manuale is not None else _scorta_consumo_terapie(rilevanti, d)
+    piu, meno = {}, {}                                                                  # dosi in più e dimenticate, segnate con «Ho preso un medicinale» (salute_assunzioni.py)
+    for x in med.get("mov") or []:
+        dm_, qm_ = _scorta_data(x.get("d")), _scorta_num(x.get("q"))
+        if dm_ and qm_ and not x.get("qta"):
+            verso = piu if qm_ > 0 else meno
+            verso[dm_] = verso.get(dm_, 0.0) + abs(qm_)
     cum, ultima, d, finisce, passati, scoperta = 0.0, None, min(avvio, prima), False, 0.0, None
     for _ in range(2400):
-        c = consumo(d)
+        c = max(0.0, consumo(d) - meno.get(d, 0.0)) + piu.get(d, 0.0)
         if d >= avvio and d < oggi_:
             passati += c
+        elif d == oggi_:
+            passati += piu.get(d, 0.0)                                                  # le dosi previste di oggi si scalano domani, quelle in più subito
         if c > 0 and d >= avvio:
             if cum + c > iniz + 1e-9:
                 finisce, scoperta = True, d
@@ -193,6 +201,7 @@ def scorta_nuova_base(med, pastiglie, oggi_, nota=""):
     sc.update({"attiva": True, "avvio": oggi_.isoformat(), "pastiglie": round(float(pastiglie), 2), "rinnovo_richiesto": ""})
     sc.setdefault("storico", []).append({"quando": datetime.now().strftime("%Y-%m-%d %H:%M"), "testo": f"Da oggi {pastiglie:g} pastiglie" + (f" ({nota})" if nota else "")})
     sc["storico"] = sc["storico"][-30:]
+    asr_nuovo_conteggio(med, oggi_.isoformat())
     med["quantita"] = round(float(pastiglie), 2)                                         # la quantità mostrata nella scheda del medicinale riparte da qui
 
 
@@ -340,6 +349,7 @@ def _scorta_dlg_imposta(f, pid, med):
                     sc_["rinnovo_richiesto"] = ""
                     sc_.setdefault("storico", []).append({"quando": datetime.now().strftime("%Y-%m-%d %H:%M"), "testo": f"Impostata: {nuovo['pastiglie']:g} pastiglie dal {avvio.strftime('%d/%m/%Y')}"})
                     m["quantita"] = float(past)
+                    asr_nuovo_conteggio(m, nuovo["avvio"])
             _scorta_salva_med(med["id"], _fn, "Salute: scorta di " + med.get("nome", "")[:30])
             st.session_state["fa_msg"] = "✅ Scorta salvata."
             st.rerun()
@@ -352,11 +362,13 @@ def _scorta_dlg_conteggio(f, pid, med, r):
     def _finestra():
         k = "scorta_co_" + med["id"]
         st.markdown(f"**{_sc_h.escape(med.get('nome', ''))}**")
-        st.caption(f"Secondo il calcolo ne restano circa **{(r.get('restano') or 0):g}**. Conta quelle che ci sono davvero e scrivile: da oggi il conto riparte da lì.")
-        n = st.number_input("Quante pastiglie ci sono adesso", min_value=0.0, step=1.0, value=float(round(r.get("restano") or 0)), key=k + "_n")
+        gia = asr_gia_oggi(f, pid, med, adesso())                                         # le dosi di oggi già passate: il conto le toglie domani, dalla scatola sono già uscite
+        ora_ = max(0.0, (r.get("restano") or 0) - gia)
+        st.caption(f"Secondo il calcolo adesso ne restano circa **{ora_:g}**. Conta quelle che ci sono davvero e scrivile: da oggi il conto riparte da lì.")
+        n = st.number_input("Quante pastiglie ci sono adesso", min_value=0.0, step=1.0, value=float(round(ora_)), key=k + "_n")
         c1, c2 = st.columns(2, gap="small")
         if c1.button("💾 Salva il conteggio", key=k + "_ok", type="primary", width="stretch"):
-            _scorta_salva_med(med["id"], lambda m: scorta_nuova_base(m, n, oggi(), "contate"), "Salute: pastiglie contate")
+            _scorta_salva_med(med["id"], lambda m: scorta_nuova_base(m, n + gia, oggi(), "contate"), "Salute: pastiglie contate")
             st.session_state["fa_msg"] = "✅ Conteggio salvato."
             st.rerun()
         if c2.button("Annulla", key=k + "_no", width="stretch"):

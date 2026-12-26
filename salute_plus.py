@@ -335,7 +335,7 @@ def _sp_intestazione(titolo, pid):
 
 def _sp_dispatch(m):
     vista, pid = m.get("vista"), m.get("pid")
-    {"medici": sp_modulo_medici, "critici": sp_modulo_critici, "scheda": sp_modulo_scheda, "bambino": sp_modulo_bambino, "docsan": sp_modulo_docsan, "parametri": sp_modulo_parametri, "controlli": sp_modulo_controlli, "esenzioni": globals().get("sp_modulo_esenzioni"), "scorte": globals().get("scorta_pagina"), "tutto": globals().get("stt_pagina"), "consigli": globals().get("scm_pagina")}.get(vista, lambda _p: None)(pid)
+    {"medici": sp_modulo_medici, "critici": sp_modulo_critici, "scheda": sp_modulo_scheda, "bambino": sp_modulo_bambino, "docsan": sp_modulo_docsan, "parametri": sp_modulo_parametri, "controlli": sp_modulo_controlli, "esenzioni": globals().get("sp_modulo_esenzioni"), "scorte": globals().get("scorta_pagina"), "tutto": globals().get("stt_pagina"), "consigli": globals().get("scm_pagina"), "assunzioni": globals().get("asr_pagina")}.get(vista, lambda _p: None)(pid)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -486,7 +486,7 @@ def sp_modulo_critici(pid):
 # ---------------------------------------------------------------------------------------------------------------------
 # 4) LA SCHEDA PER IL MEDICO: si compone da sola, si aggiorna da sola
 # ---------------------------------------------------------------------------------------------------------------------
-def sp_raccogli(f, pid, oggi_=None):
+def sp_raccogli(f, pid, oggi_=None, giorni_assunzioni=30):
     """Tutto ciò che l'app sa di una persona, ordinato per la scheda. Funzione pura: lavora sul dizionario della Salute."""
     oggi_ = oggi_ or _sp_oggi()
     p = next((x for x in (f.get("profili") or [{"id": "p0", "nome": ""}]) if x["id"] == pid), {"id": pid, "nome": ""})
@@ -503,6 +503,10 @@ def sp_raccogli(f, pid, oggi_=None):
         terapie = [{"nome": _fa_nome_med(f, t.get("med"), t.get("nome_med", "")), "quantita": t.get("quantita", ""), "orari": ", ".join(t.get("orari", []))} for t in ter]
     except Exception:
         terapie = []
+    try:
+        assunzioni = asr_estratto(f, pid, oggi_ - timedelta(days=giorni_assunzioni - 1), oggi_, adesso())
+    except Exception:
+        assunzioni = None
     return {"id": pid, "nome": p.get("nome", ""), "nascita": sp.get("nascita", ""), "eta": eta, "sesso": sp.get("sesso", ""), "gruppo": p.get("gruppo") or "", "altezza": sp.get("altezza", ""),
             "peso": sp.get("peso", ""), "bambino": _sp_e_bambino(p), "allergie_farmaci": list((f.get("allergie") or {}).get(pid, [])), "farmaci_evitare": fe_controindicazioni(f, pid) if "fe_controindicazioni" in globals() else [],
             "farmaci_evitare_ia": fe_controindicazioni(f, pid, chi=False) if "fe_controindicazioni" in globals() else [],
@@ -512,7 +516,7 @@ def sp_raccogli(f, pid, oggi_=None):
             "patologie": _sp_righe(san.get("patologie")), "interventi": _sp_righe(san.get("interventi")), "storia": san.get("storia", ""), "famiglia": san.get("famiglia", ""), "altro": san.get("altro", ""),
             "terapie": terapie, "vaccini": [{"nome": v.get("nome", ""), "data": v.get("data", ""), "dose": v.get("dose", ""), "richiamo": v.get("richiamo", "")} for v in vacc],
             "visite": [{"data": v.get("data", ""), "categoria": v.get("categoria", ""), "medico": v.get("medico", "")} for v in vis[:8]], "medici": medici,
-            "bambino_dati": p.get("bambino") or {}, "oggi": oggi_.isoformat(),
+            "bambino_dati": p.get("bambino") or {}, "oggi": oggi_.isoformat(), "assunzioni": assunzioni,
             "parametri": [{"nome": n, "unita": u, "data": d_, "valore": v_} for n, u, d_, v_ in sp_ultimi_parametri(p)],
             "docsan": [{"tipo": x.get("tipo", ""), "data": x.get("data", ""), "titolo": x.get("titolo", ""), "struttura": x.get("struttura", "")} for x in sorted(p.get("docsan", []), key=lambda x: x.get("data", ""), reverse=True)[:12]]}
 
@@ -652,7 +656,7 @@ def sp_html_scheda(d, racconto, racconto_ai=None):
             f"<h2>Patologie</h2>{lis(d['patologie'])}<h2>Interventi subiti</h2>{lis(d['interventi'])}"
             f"<h2>Storia clinica di rilievo</h2><p>{e(d['storia']).replace(chr(10), '<br>') or '<i>non indicata</i>'}</p>"
             + (f"<h2>Familiarità</h2><p>{e(d['famiglia']).replace(chr(10), '<br>')}</p>" if d["famiglia"] else "")
-            + f"<h2>Terapie in corso</h2>{terapie}<h2>Vaccinazioni</h2>{vacc}<h2>Ultime visite</h2>{visite}"
+            + f"<h2>Terapie in corso</h2>{terapie}" + (asr_html_corpo(d.get("assunzioni")) if d.get("assunzioni") else "") + f"<h2>Vaccinazioni</h2>{vacc}<h2>Ultime visite</h2>{visite}"
             + (("<h2>Ultimi valori registrati</h2>" + lis([f"{x['nome']}: {x['valore']} {x['unita']} ({_sp_data_it(x['data'])})" for x in d["parametri"]])) if d.get("parametri") else "")
             + (("<h2>Referti e documenti archiviati (ultimi)</h2>" + lis([f"{_sp_data_it(x['data'])} – {x['titolo']}" for x in d["docsan"]])) if d.get("docsan") else "")
             + (f"<h2>Altre informazioni</h2><p>{e(d['note'] + ' ' + d['altro']).strip()}</p>" if (d["note"] or d["altro"]) else "")
@@ -755,13 +759,14 @@ def sp_ai_sintesi(d):
 
 
 def sp_impronta(d):
-    base = {k: v for k, v in d.items() if k not in ("oggi", "evitare_voci", "farmaci_evitare_ia") and not (k == "farmaci_evitare" and not v)}
+    base = {k: v for k, v in d.items() if k not in ("oggi", "assunzioni", "evitare_voci", "farmaci_evitare_ia") and not (k == "farmaci_evitare" and not v)}
     return hashlib.sha256(json.dumps(base, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
 
 
 def sp_modulo_scheda(pid):
     f, p = _sp_intestazione("📄 Scheda per il medico", pid)
-    d = sp_raccogli(f, pid)
+    periodi = {7: "ultimi 7 giorni", 30: "ultimi 30 giorni", 90: "ultimi 3 mesi", 365: "ultimo anno"}
+    d = sp_raccogli(f, pid, giorni_assunzioni=st.selectbox("💊 Medicinali assunti da mettere nella scheda", list(periodi), index=1, format_func=periodi.get, key="sp_giorni_ass"))
     racconto = sp_racconto(d)
     sp = p.get("sp") or {}
     ai_salvato = sp.get("racconto_ai") or {}

@@ -43,6 +43,8 @@ def _ti_aggiungi_mesi(d, n):
 def terapia_e_giorno(t, d):
     """La terapia prevede una assunzione nel giorno `d`? (non guarda inizio/fine/stato: quelli si controllano a parte)"""
     iv = ter_intervallo(t)
+    if any(str(p.get("dal") or "") <= d.isoformat() < str(p.get("al") or "") for p in t.get("pause") or []):       # sospesa in quei giorni e poi ripresa
+        return False
     if iv is None:
         return d.weekday() in (t.get("giorni") or [])
     prima = _ti_data(t.get("inizio"))
@@ -203,6 +205,8 @@ def _fa_dialogo_terapia(pid, ter_id=None):                                      
                 rec["fine"] = oggi().isoformat()
         else:
             rec["stato_dal"] = ter.get("stato_dal")
+        if ter.get("stato") == "sospesa" and stato != "sospesa":                            # i giorni di sospensione non diventano «prese»
+            rec["pause"] = asr_pause(ter, oggi())
 
         def _scrivi(f):
             f.setdefault("terapie", [])

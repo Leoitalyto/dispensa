@@ -285,6 +285,10 @@ _UX_SCORCIATOIE = {
 
 def ux_scorciatoie(corrente):
     import html as _h
+    if (st.session_state.get("sp_modulo") or {}).get("vista") == "assunzioni":
+        return                                           # nella pagina «Medicinali presi» la lista deve essere subito in vista
+    if corrente == "salute":
+        globals()["_asr_posto"] = st.container()         # sopra le scorciatoie, subito in vista: il bottone neon «Ho preso un medicinale» (lo riempie farmacia.py)
     voci = "".join(
         f"<button type='button' class='ux-sc' data-dove=\"{_h.escape(sel)}\"><span class='ux-sc-i'>{ic}</span>{_h.escape(t(txt))}</button>"
         for ic, txt, sel in _UX_SCORCIATOIE[corrente])
