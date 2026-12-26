@@ -83,16 +83,16 @@ def fam_riepilogo(p, oggi_, ora_adesso):
     # terapie e dosi di oggi
     r["terapie"] = _fam_di(f, "terapie", pid)
     r["terapie_attive"] = [t_ for t_ in r["terapie"] if t_.get("stato", "attiva") == "attiva"]
-    reg = f.get("registro") or {}
+    reg, saltate = f.get("registro") or {}, f.get("saltate") or {}
     for ora, t_ in _fa_dosi_giorno(f, pid, oggi_):
-        presa = _fa_chiave(t_, oggi_, ora) in reg
+        k = _fa_chiave(t_, oggi_, ora)
         momento = datetime.fromisoformat(f"{oggi_.isoformat()}T{ora}")
-        stato = "presa" if presa else ("da_prendere" if momento <= ora_adesso else "piu_tardi")
+        stato = "presa" if k in reg else "dimenticata" if k in saltate else ("considerata" if momento <= ora_adesso else "piu_tardi")
         r["dosi_oggi"].append({"ora": ora, "medicinale": _fa_nome_med(f, t_.get("med"), t_.get("nome_med", "")),
                                "quantita": t_.get("quantita", ""), "stato": stato})
-    ritardo = [x for x in r["dosi_oggi"] if x["stato"] == "da_prendere"]
+    ritardo = [x for x in r["dosi_oggi"] if x["stato"] == "dimenticata"]
     if ritardo:
-        r["allerte"].append(f"⚠️ {len(ritardo)} assunzione/i di oggi non ancora registrata/e: " + ", ".join(f"{x['ora']} {x['medicinale']}" for x in ritardo[:4]))
+        r["allerte"].append(f"⚠️ {len(ritardo)} dose/i di oggi dimenticata/e: " + ", ".join(f"{x['ora']} {x['medicinale']}" for x in ritardo[:4]))
     # prescrizioni da usare
     pres = _fam_di(f, "prescrizioni", pid)
     r["prescrizioni"] = pres
@@ -427,7 +427,7 @@ def _fam_dettaglio_persona(p, oggi_, ora_adesso):
     t_oggi, t_med, t_ter, t_pre, t_vis, t_vac, t_doc, t_san = st.tabs(["⏰ Oggi", "💊 Medicinali", "📅 Terapie", "📝 Prescrizioni", "🩺 Visite ed esami", "💉 Vaccini",
                                                                        "📁 Documenti", "🩻 Scheda sanitaria"])
     with t_oggi:
-        icone = {"presa": "✅ presa", "da_prendere": "⚠️ da prendere", "piu_tardi": "⏳ più tardi"}
+        icone = {"presa": "✅ presa", "dimenticata": "❌ dimenticata", "considerata": "☑️ considerata presa", "piu_tardi": "⏳ più tardi"}
         _fam_tabella(["Ora", "Medicinale", "Quantità", "Stato"], [[x["ora"], x["medicinale"], x["quantita"], icone[x["stato"]]] for x in r["dosi_oggi"]],
                  "Nessuna assunzione prevista oggi.")
     with t_med:

@@ -220,7 +220,7 @@ In alto scegli **🏷️ Che cos'è?**: oltre ai farmaci puoi inserire integrato
         ("📅 Le terapie e il calendario",
          """1. Apri la scheda **📅 Terapie**.
 2. Aggiungi una terapia: **medicinale**, **giorni**, **orari** e quantità.
-3. All'ora stabilita tocca **Presa** per segnare l'assunzione: resta nello **storico**.
+3. Le dosi previste valgono **sempre come prese**. Per ritardi, dosi in più, medicinali al bisogno e dimenticanze tocca il bottone neon **💊 HO PRESO UN MEDICINALE** in apertura di Salute, scegli il medicinale e poi **L'ho preso** o **L'ho dimenticato**. Lì trovi anche l'**📒 Estratto conto**, che entra nel PDF della **📄 Scheda per il medico**.
 4. Una terapia può essere **attiva**, **sospesa** o **terminata**. Le terapie di prova si possono **eliminare**.
 5. Il **calendario** mostra la settimana e il mese.
 6. Il **Report per il medico** (periodo a scelta) si stampa o si apre in Excel.""",
