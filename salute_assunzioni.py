@@ -4,6 +4,7 @@ o dimenticato, l'estratto conto delle assunzioni e la parte per il PDF del dotto
 
 REGOLE
 • Le dosi previste dalla terapia e non segnate valgono SEMPRE come prese («Considerata presa»): il bottone serve per ritardi, dosi in più, medicinali al bisogno e dimenticanze.
+• Una dose prevista già confermata e segnata di nuovo col bottone viene SOSTITUITA: vale l'ultima. Solo «Una dose in più» ne aggiunge una.
 • Segnare una dose prevista in ritardo corregge solo l'orario (la scorta l'ha già contata); una dose in più scala la scorta; una dimenticata la restituisce.
 • Una dose data per presa si può correggere anche giorni dopo, per ogni persona («Correggi un giorno passato»).
 • Una terapia sospesa non conta dosi; i giorni di sospensione restano in terapia.pause = [{dal, al}] (al escluso) anche dopo la ripresa (li legge terapia_e_giorno).
@@ -138,22 +139,31 @@ def asr_elenco(f, pid, oggi_):
     return sorted(ter.values(), key=chiave), sorted(altri, key=chiave)
 
 
+def _asr_stesso(f, med_id, t_):
+    """La terapia riguarda questo medicinale? Anche se in casa ce ne sono due schede uguali (due scatole con lo stesso nome e dosaggio)."""
+    return t_.get("med") == med_id or (bool(_asr_med(f, med_id)) and asr_nome(f, t_.get("med"), t_.get("nome_med", "")).lower() == asr_nome(f, med_id).lower())
+
+
 def asr_dosi_vicine(f, pid, med_id, adesso_):
-    """Le dosi previste di ieri e di oggi (fino a 3 ore da adesso) non ancora confermate: [(momento, ora, terapia, dimenticata?)], la più recente per prima."""
+    """Le dosi previste di oggi (tutte, anche già confermate) e di ieri (non confermate, o confermate e di meno di 12 ore fa), la più recente per prima:
+    [(momento, ora, terapia, dimenticata?, quando era stata confermata o None)]. Segnare una dose già confermata la SOSTITUISCE (Leo, 26/12/2026)."""
     out = []
     for d in (adesso_.date() - timedelta(days=1), adesso_.date()):
         for ora, t_ in _fa_dosi_giorno(f, pid, d):
-            if t_.get("med") != med_id:
+            if not _asr_stesso(f, med_id, t_):
                 continue
             k, mom = _fa_chiave(t_, d, ora), datetime.fromisoformat(f"{d.isoformat()}T{ora}")
-            if k not in (f.get("registro") or {}) and mom <= adesso_ + timedelta(hours=3):
-                out.append((mom, ora, t_, k in (f.get("saltate") or {})))
+            r = (f.get("registro") or {}).get(k)
+            if not r or d == adesso_.date() or adesso_ - mom <= timedelta(hours=12):
+                out.append((mom, ora, t_, k in (f.get("saltate") or {}), (_asr_quando(r) or mom) if r else None))
     return sorted(out, key=lambda x: x[0], reverse=True)
 
 
 def asr_proposta(dosi, adesso_):
-    """Quale dose è, molto probabilmente, quella che si sta segnando: la più vicina, se è di oggi o di meno di 12 ore fa. None = una in più."""
-    buone = [i for i, x in enumerate(dosi) if x[0].date() == adesso_.date() or abs(adesso_ - x[0]) <= timedelta(hours=12)]
+    """Quale dose è, molto probabilmente, quella che si sta segnando. Prima le dosi non confermate già passate (oggi o meno di 12 ore fa) o in arrivo entro 3 ore;
+    poi quella di oggi già confermata (verrà sostituita); poi quella prevista più tardi. None = una in più."""
+    buone = ([i for i, x in enumerate(dosi) if not x[4] and x[0] <= adesso_ + timedelta(hours=3) and (x[0].date() == adesso_.date() or abs(adesso_ - x[0]) <= timedelta(hours=12))]
+             or [i for i, x in enumerate(dosi) if x[0].date() == adesso_.date() and x[4]] or [i for i, x in enumerate(dosi) if x[0].date() == adesso_.date()])
     return min(buone, key=lambda i: abs(adesso_ - dosi[i][0])) if buone else None
 
 
@@ -164,7 +174,7 @@ def asr_troppo_vicine(f, pid, med_id, scelta, quando):
         d = quando.date() + timedelta(days=i)
         for ora, t_ in _fa_dosi_giorno(f, pid, d):
             mom, k = datetime.fromisoformat(f"{d.isoformat()}T{ora}"), _fa_chiave(t_, d, ora)
-            if t_.get("med") != med_id or (t_["id"], mom) == mia or k in (f.get("saltate") or {}) or k in (f.get("registro") or {}):
+            if not _asr_stesso(f, med_id, t_) or (t_["id"], mom) == mia or k in (f.get("saltate") or {}) or k in (f.get("registro") or {}):
                 continue
             dista = abs(mom - quando)
             if dista < timedelta(hours=ASR_AVVISO_ORE) and (not scelta or dista < abs(mom - scelta[0]) * 0.75):
@@ -379,7 +389,7 @@ def _asr_giorno(d, oggi_):
 def _asr_finestra(pid, chi, voce):
     """Il riquadro di conferma: nome in grande, quale dose è, «L'ho preso» / «L'ho dimenticato»."""
     f, ora_, med, nome, m = _fa_dati(), adesso(), voce["med"], voce["nome"], voce["m"]
-    oggi_, e, k = ora_.date(), _asr_h.escape, "asr_f_" + str(med)
+    oggi_, e, k = ora_.date(), _asr_h.escape, f"asr_f_{med}_{st.session_state.get('asr_giro', 0)}"      # chiavi nuove a ogni apertura: la scelta di prima non deve restare
     st.markdown(f"<div class='asr-chi'>👤 {e(chi)}</div><div class='asr-nome'>💊 {e(nome)}</div>", unsafe_allow_html=True)
     for a in asr_avvisi(f, pid, med, nome, ora_):
         st.warning("⚠️ " + a)
@@ -389,12 +399,15 @@ def _asr_finestra(pid, chi, voce):
         def _et(i):
             if i < 0:
                 return "Una dose in più, fuori programma"
-            mom, o, _t, salt = dosi[i]
-            return f"La dose delle {o} di {_asr_giorno(mom.date(), oggi_)}" + (" (segnata come dimenticata)" if salt else " (in anticipo)" if mom > ora_ else "")
+            mom, o, _t, salt, gia = dosi[i]
+            return f"La dose delle {o} di {_asr_giorno(mom.date(), oggi_)}" + (f" (già segnata presa alle {gia.strftime('%H:%M')})" if gia else " (segnata come dimenticata)" if salt else " (in anticipo)" if mom > ora_ else "")
         opz = list(range(len(dosi))) + [-1]
         prop = asr_proposta(dosi, ora_)
         i_ = st.radio("Quale dose è?", opz, index=opz.index(prop if prop is not None else -1), format_func=_et, key=k + "_quale")
         scelta = dosi[i_] if i_ >= 0 else None
+        if scelta and scelta[4]:
+            st.info("🔁 Questa dose è già registrata: quello che segni adesso **prende il suo posto**. Non viene contata due volte, né nell'estratto conto né nella scorta. "
+                    "Se invece ne hai presa un'altra, scegli «Una dose in più».")
     n, q, togli = 1.0, (scelta[2].get("quantita", "") if scelta else ""), False
     if not scelta:
         testo_q = voce["dosi"][0][0] if voce["dosi"] else ""
@@ -433,8 +446,9 @@ def _asr_finestra(pid, chi, voce):
             return
         ora_t = f"{quando.strftime('%H:%M')} di {_asr_giorno(quando.date(), oggi_)}" if quando.date() >= oggi_ - timedelta(days=1) else quando.strftime("%H:%M del %d/%m/%Y")
         if scelta:
-            mom, o, t_, _s = scelta
-            _asr_salva(lambda f_: asr_conferma(f_, pid, t_, mom.date(), o, quando), f"✅ {chi}: {nome}, dose delle {o}, presa alle {ora_t}.")
+            mom, o, t_, _s, gia = scelta
+            _asr_salva(lambda f_: asr_conferma(f_, pid, t_, mom.date(), o, quando), f"✅ {chi}: {nome}, dose delle {o}, presa alle {ora_t}."
+                       + (f" Ha sostituito la registrazione delle {gia.strftime('%H:%M')}." if gia else ""))
         else:
             _asr_salva(lambda f_: asr_extra(f_, pid, med, _fa_nome_med(f_, med, nome), n, q, quando, togli), f"✅ {chi}: {nome}, {q or 'una dose'} alle {ora_t}.")
     if dimenticato:
@@ -443,7 +457,7 @@ def _asr_finestra(pid, chi, voce):
         elif scelta[0] > ora_:
             st.error("Questa dose deve ancora arrivare: potrai segnarla come dimenticata dopo l'orario previsto.")
         else:
-            mom, o, t_, _s = scelta
+            mom, o, t_, _s, _g = scelta
             _asr_salva(lambda f_: asr_salta(f_, pid, t_, mom.date(), o, ora_), f"❌ {chi}: {nome}, dose delle {o} di {_asr_giorno(mom.date(), oggi_)} segnata come dimenticata.")
 
 
@@ -521,6 +535,7 @@ def _asr_riga(pid, chi, v, i, ora_, f):
         sotto.append(f"ultima segnata {_asr_giorno(u.date(), ora_.date())} alle {u.strftime('%H:%M')}")
     et = _asr_re.sub(r"([\\\[\]*_`~$:<>])", r"\\\1", v["nome"])
     if st.button(f"💊 **{et}**  \n" + " · ".join(_asr_re.sub(r"([\\\[\]*_`~$<>])", r"\\\1", x) for x in sotto if x), key=f"asr_riga_{i}", width="stretch"):
+        st.session_state["asr_giro"] = st.session_state.get("asr_giro", 0) + 1
         st.dialog("Confermi?")(_asr_finestra)(pid, chi, v)
 
 
