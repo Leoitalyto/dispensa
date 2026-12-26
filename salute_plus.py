@@ -441,7 +441,7 @@ def sp_modulo_critici(pid):
     sp = dict(p.get("sp") or {})
     st.caption("Sono le cose che un medico deve sapere subito, anche se non conosce la persona. Compila quello che sai: tutto è facoltativo e modificabile.")
     san_allergie = (f.get("allergie") or {}).get(pid, [])
-    st.markdown(f"💊 **Allergie ai farmaci** (si modificano nella **Scheda sanitaria**): {_sp_e(', '.join(san_allergie)) or '— nessuna dichiarata —'}")
+    st.markdown(f"💊 **Allergie ai farmaci** (si modificano in **💊 Medicinali → 🚨 Allergie e farmaci da evitare** o nella **Scheda sanitaria**): {_sp_e(', '.join(san_allergie)) or '— nessuna dichiarata —'}")
     with st.form("sp_form_critici", border=False):
         c1, c2 = st.columns(2)
         nascita = c1.date_input("Data di nascita", value=(date.fromisoformat(sp["nascita"]) if sp.get("nascita") else None), min_value=date(1900, 1, 1), max_value=_sp_oggi(), format="DD/MM/YYYY")
@@ -504,7 +504,9 @@ def sp_raccogli(f, pid, oggi_=None):
     except Exception:
         terapie = []
     return {"id": pid, "nome": p.get("nome", ""), "nascita": sp.get("nascita", ""), "eta": eta, "sesso": sp.get("sesso", ""), "gruppo": p.get("gruppo") or "", "altezza": sp.get("altezza", ""),
-            "peso": sp.get("peso", ""), "bambino": _sp_e_bambino(p), "allergie_farmaci": list((f.get("allergie") or {}).get(pid, [])), "nessuna_allergia": bool(sp.get("nessuna_allergia")),
+            "peso": sp.get("peso", ""), "bambino": _sp_e_bambino(p), "allergie_farmaci": list((f.get("allergie") or {}).get(pid, [])), "farmaci_evitare": fe_controindicazioni(f, pid) if "fe_controindicazioni" in globals() else [],
+            "farmaci_evitare_ia": fe_controindicazioni(f, pid, chi=False) if "fe_controindicazioni" in globals() else [],
+            "evitare_voci": fe_lista(f, pid) if "fe_lista" in globals() else [], "nessuna_allergia": bool(sp.get("nessuna_allergia")),
             "allergie_altre": list(sp.get("allergie_altre", [])), "allergie_cibi": sp.get("allergie_cibi", ""), "dispositivi": list(sp.get("dispositivi", [])) + ([sp["dispositivi_altro"]] if sp.get("dispositivi_altro") else []),
             "terapie_critiche": list(sp.get("terapie_critiche", [])), "condizioni": list(sp.get("condizioni", [])), "contatti": list(sp.get("contatti", [])), "note": sp.get("note", ""),
             "patologie": _sp_righe(san.get("patologie")), "interventi": _sp_righe(san.get("interventi")), "storia": san.get("storia", ""), "famiglia": san.get("famiglia", ""), "altro": san.get("altro", ""),
@@ -521,6 +523,8 @@ def sp_avvisi(d):
     all_ = list(d["allergie_farmaci"]) + list(d["allergie_altre"]) + ([d["allergie_cibi"]] if d["allergie_cibi"] else [])
     if all_:
         out.append("⚠️ ALLERGIE: " + ", ".join(all_))
+    if d.get("farmaci_evitare"):
+        out.append("🚫 FARMACI DA EVITARE: " + "; ".join(d["farmaci_evitare"]))
     if d["dispositivi"]:
         out.append("❤️ IMPIANTI E DISPOSITIVI: " + ", ".join(d["dispositivi"]))
     if d["terapie_critiche"]:
@@ -574,6 +578,8 @@ def sp_racconto(d):
         frasi.append("Misure riferite: " + ", ".join(mis) + ".")
     all_ = list(d["allergie_farmaci"]) + list(d["allergie_altre"]) + ([d["allergie_cibi"]] if d["allergie_cibi"] else [])
     frasi.append(("Allergie o intolleranze dichiarate: " + ", ".join(all_) + ".") if all_ else ("Nessuna allergia nota (dichiarato)." if d["nessuna_allergia"] else "Allergie: non indicate."))
+    if d.get("farmaci_evitare"):
+        frasi.append("Farmaci da evitare (controindicazioni): " + "; ".join(d["farmaci_evitare"]) + ".")
     if d["dispositivi"]:
         frasi.append("Porta: " + ", ".join(d["dispositivi"]) + ".")
     if d["terapie_critiche"]:
@@ -605,6 +611,21 @@ _SP_STILE = ("body{font-family:Arial,sans-serif;margin:0;color:#111;font-size:11
              ".nota{font-size:8.5pt;color:#444;margin-top:14pt}li{margin:1pt 0}")
 
 
+def sp_html_evitare(d):
+    """«Allergie e farmaci da evitare» per il medico: una riga per farmaco, con foto, tipo, motivo e chi l'ha detto."""
+    voci = d.get("evitare_voci") or []
+    if not voci:
+        return ""
+    con_foto = any(str(r.get("foto") or "").startswith("data:image/") for r in voci)
+    righe = ""
+    for r in voci:
+        foto = f"<img src='{_sp_e(r['foto'])}' alt='' width='90'>" if str(r.get("foto") or "").startswith("data:image/") else ""
+        tipo = {"intolleranza": "Intolleranza", "controindicazione": "Controindicazione"}.get(r.get("tipo"), "Allergia")
+        righe += (f"<tr>{'<td>' + foto + '</td>' if con_foto else ''}<td><b>{_sp_e(r['nome'])}</b></td><td>{tipo}</td><td>{_sp_e(r.get('motivo') or '–')}</td><td>{_sp_e(r.get('chi') or '–')}</td></tr>")
+    return ("<h2>Allergie e farmaci da evitare</h2><table border='1' cellpadding='4' cellspacing='0' style='border-collapse:collapse;width:100%'><tr>" + ("<th>Foto</th>" if con_foto else "")
+            + f"<th>Farmaco</th><th>Tipo</th><th>Motivo o reazione</th><th>Detto da</th></tr>{righe}</table>")
+
+
 def sp_html_scheda(d, racconto, racconto_ai=None):
     """La scheda per il medico, in HTML (da stampare, salvare come PDF o inviare)."""
     e = _sp_e
@@ -625,7 +646,7 @@ def sp_html_scheda(d, racconto, racconto_ai=None):
         baby = "<h2>Percorso del bambino</h2>" + sp_html_bambino_corpo(d["bambino_dati"], d["sesso"], d["nascita"])
     return (f"<!doctype html><html lang='it'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>Scheda per il medico – {e(d['nome'])}</title>"
             f"<style>{_SP_STILE}</style></head><body><h1>Scheda sanitaria per il medico</h1><div class='box'><b>{e(anag)}</b><br>Aggiornata il {_sp_data_it(d['oggi'])}</div>"
-            + "".join(f"<div class='al'>{e(a)}</div>" for a in avv)
+            + "".join(f"<div class='al'>{e(a)}</div>" for a in avv) + sp_html_evitare(d)
             + f"<h2>Racconto in breve</h2><p>{e(racconto)}</p>{ai}"
             f"<h2>Chi chiamare in caso di emergenza</h2>{contatti}<h2>Medici e riferimenti</h2>{medici}"
             f"<h2>Patologie</h2>{lis(d['patologie'])}<h2>Interventi subiti</h2>{lis(d['interventi'])}"
@@ -658,7 +679,23 @@ def sp_pdf_da_html(html_str):
         except Exception:
             return None
     try:
-        story = fz.Story(html=html_str, user_css="body{font-family:sans-serif}")
+        archivio = fz.Archive()                                  # le foto dentro la pagina (data:image/…) vanno date a parte, in PNG, sennò nel PDF non compaiono
+        n_foto = [0]
+
+        def _foto_a_parte(mm):
+            try:
+                im = Image.open(io.BytesIO(base64.b64decode(mm.group(1)))).convert("RGBA")
+                bianco = Image.new("RGB", im.size, "white")
+                bianco.paste(im, mask=im.split()[3])
+                b_ = io.BytesIO()
+                bianco.save(b_, "PNG")
+            except Exception:
+                return "src=''"
+            n_foto[0] += 1
+            archivio.add(b_.getvalue(), f"foto{n_foto[0]}.png")
+            return f"src='foto{n_foto[0]}.png'"
+        html_pdf = re.sub(r"src='data:image/[a-z+]+;base64,([^']+)'", _foto_a_parte, html_str)
+        story = fz.Story(html=html_pdf, user_css="body{font-family:sans-serif}", archive=archivio)
         buf = io.BytesIO()
         writer = fz.DocumentWriter(buf)
         mediabox = fz.paper_rect("a4")
@@ -679,7 +716,7 @@ def sp_pdf_da_html(html_str):
 def sp_dati_anonimi(d):
     """I fatti clinici, SENZA nome, codice fiscale, telefoni, email, indirizzi, nomi dei medici e dei contatti."""
     rid = {"sesso": d["sesso"], "eta": (f"{d['eta'][0]} anni e {d['eta'][1]} mesi" if d["eta"] else ""), "gruppo_sanguigno": d["gruppo"], "altezza_cm": d["altezza"], "peso_kg": d["peso"],
-           "allergie_farmaci": d["allergie_farmaci"], "allergie_altre": d["allergie_altre"], "allergie_cibi": d["allergie_cibi"], "nessuna_allergia_nota": d["nessuna_allergia"],
+           "allergie_farmaci": d["allergie_farmaci"], "farmaci_controindicati": d.get("farmaci_evitare_ia", []), "allergie_altre": d["allergie_altre"], "allergie_cibi": d["allergie_cibi"], "nessuna_allergia_nota": d["nessuna_allergia"],
            "impianti_dispositivi": d["dispositivi"], "terapie_importanti": d["terapie_critiche"], "condizioni": d["condizioni"], "patologie": d["patologie"], "interventi": d["interventi"],
            "storia_clinica": d["storia"], "familiarita": d["famiglia"], "terapie_in_corso": [t["nome"] + " " + t["quantita"] for t in d["terapie"]],
            "vaccinazioni": [v["nome"] + " " + (v["data"][:4] if v["data"] else "") for v in d["vaccini"]], "altre_note": (d["note"] + " " + d["altro"]).strip()}
@@ -718,7 +755,7 @@ def sp_ai_sintesi(d):
 
 
 def sp_impronta(d):
-    base = {k: v for k, v in d.items() if k not in ("oggi",)}
+    base = {k: v for k, v in d.items() if k not in ("oggi", "evitare_voci", "farmaci_evitare_ia") and not (k == "farmaci_evitare" and not v)}
     return hashlib.sha256(json.dumps(base, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
 
 
@@ -1494,7 +1531,7 @@ def sp_da_posta(it):
     f = _fa_dati()
     profili = _fa_profili(f)
     pid = st.session_state.get("fa_profilo") if st.session_state.get("fa_profilo") in {x["id"] for x in profili} else profili[0]["id"]
-    for k in ("fa_modulo_med", "fa_modulo_foglio", "fa_modulo_dottore", "fa_modulo_sanitario", "fa_modulo_tessera", "sezione_home", "ca_bozza_in", "ca_bozza"):
+    for k in ("fa_modulo_med", "fa_modulo_evita", "fa_modulo_foglio", "fa_modulo_dottore", "fa_modulo_sanitario", "fa_modulo_tessera", "sezione_home", "ca_bozza_in", "ca_bozza"):
         st.session_state.pop(k, None)
     st.session_state["farmacia_aperta"] = True
     st.session_state["sp_modulo"] = {"vista": "docsan", "pid": pid}

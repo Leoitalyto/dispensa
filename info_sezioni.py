@@ -215,7 +215,7 @@ In alto scegli **🏷️ Che cos'è?**: oltre ai farmaci puoi inserire integrato
          "medicinale medicinali farmaco aggiungere confezione foto scadenza principio attivo dosaggio foglio illustrativo bugiardino archivio"),
         ("🎨 Scadenze e allergie ai farmaci",
          """- 🟠 **Arancione**: scade entro 2 mesi. 🔴 **Rosso**: entro 1 mese. ⚫ **Scaduto**: da buttare in modo corretto.
-- Nella scheda del profilo puoi scrivere le **allergie ai farmaci**: se un medicinale contiene quel principio attivo compare un **avviso rosso**.""",
+- In **💊 Medicinali** tocca il riquadro rosso che pulsa **🚨 Allergie e farmaci da evitare**: per ogni farmaco scrivi se è un'allergia, un'intolleranza o una controindicazione, il motivo, chi l'ha detto e, se vuoi, aggiungi una **foto**. Se un medicinale è nella lista compare un **avviso rosso**. L'elenco, foto comprese, va anche nel PDF della **📄 Scheda per il medico**.""",
          "scadenza colori allergia allergie farmaci avviso rosso arancione scaduto"),
         ("📅 Le terapie e il calendario",
          """1. Apri la scheda **📅 Terapie**.

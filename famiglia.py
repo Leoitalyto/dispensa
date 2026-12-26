@@ -212,6 +212,7 @@ def _fam_anagrafica(p):
     dott = pr.get("dottore") or {}
     return {"Persona": p["nome"], "Account": p["origine"] or "Capo famiglia", "Gruppo sanguigno": pr.get("gruppo") or "non indicato",
             "Allergie dichiarate": ", ".join((p["f"].get("allergie") or {}).get(p["pid"], [])) or "nessuna",
+            "Farmaci da evitare": "; ".join(fe_controindicazioni(p["f"], p["pid"])) or "nessuno indicato",
             "Medico": dott.get("nome", ""), "Telefono medico": dott.get("telefono", ""), "Email medico": dott.get("email", "")}
 
 
@@ -256,7 +257,7 @@ def fam_html(persone, oggi_, sezioni=None, extra_html=""):
                  ]
         if _fam_con_scheda(sezioni):
             corpo.append(f"<p>Gruppo sanguigno: <b>{e(pr.get('gruppo') or 'non indicato')}</b><br>Allergie e intolleranze dichiarate: "
-                         f"<b>{e(', '.join((f.get('allergie') or {}).get(pid, [])) or 'nessuna')}</b></p>")
+                         f"<b>{e(', '.join((f.get('allergie') or {}).get(pid, [])) or 'nessuna')}</b><br>Farmaci da evitare (controindicazioni): <b>{e('; '.join(fe_controindicazioni(f, pid)) or 'nessuno indicato')}</b></p>")
         if _fam_con_scheda(sezioni) and (dott.get("nome") or dott.get("telefono") or dott.get("email")):
             corpo.append(f"<p><b>{"La mia dottoressa" if dott.get('tipo') == "Dottoressa" else "Il mio dottore"}:</b> {e(dott.get('nome', ''))}"
                          + (f" · tel. {e(dott['telefono'])}" if dott.get("telefono") else "") + (f" · {e(dott['email'])}" if dott.get("email") else "")
@@ -294,6 +295,8 @@ def fam_pagine(persone, sezioni=None):
         if _fam_con_scheda(sezioni):
             intro.append(f"Gruppo sanguigno: {pr.get('gruppo') or 'non indicato'}   ·   Allergie e intolleranze dichiarate: "
                          f"{', '.join((f.get('allergie') or {}).get(pid, [])) or 'nessuna'}")
+            if fe_controindicazioni(f, pid):
+                intro.append("Farmaci da evitare (controindicazioni): " + "; ".join(fe_controindicazioni(f, pid)))
             dott = pr.get("dottore") or {}
             if dott.get("nome") or dott.get("telefono") or dott.get("email"):
                 intro.append(f"{'La mia dottoressa' if dott.get('tipo') == 'Dottoressa' else 'Il mio dottore'}: {dott.get('nome', '')}"

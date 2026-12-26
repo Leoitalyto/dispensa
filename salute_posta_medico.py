@@ -762,7 +762,7 @@ def _fpm_allegato(m, a, k, c, profili, nomi):
             if not any(x.get("sha") == sha for x in coda):
                 coda.insert(0, {"nome": nome_, "dati": dati, "sha": sha})
             _fpm_segna_archiviato(m.get("id"), a["file_id"], dest)
-            for kk in ("fpm_vista", "fa_modulo_dottore", "fa_modulo_med", "fa_modulo_foglio", "fa_modulo_sanitario", "fa_modulo_tessera"):
+            for kk in ("fpm_vista", "fa_modulo_dottore", "fa_modulo_med", "fa_modulo_evita", "fa_modulo_foglio", "fa_modulo_sanitario", "fa_modulo_tessera"):
                 st.session_state.pop(kk, None)
             st.session_state["fa_profilo"] = dest
             st.session_state["sp_modulo"] = {"vista": "docsan", "pid": dest}

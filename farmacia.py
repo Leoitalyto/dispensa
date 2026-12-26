@@ -392,8 +392,7 @@ def _fa_modulo_medicinale(pid, med_id=None):
         _fa_cancella_files([i for i in da_cancellare if i not in usati])
         st.session_state.pop("fa_arch_scelta_" + ck, None)
         trovate = _fa_conflitti(f, per, rec)
-        st.session_state["fa_msg"] = ("⚠️ Medicinale salvato, ma attenzione: contiene «" + "», «".join(trovate) +
-                                      "», segnato come allergia di questo profilo." if trovate else "✅ Medicinale salvato." + _fa_msg_uso(rec))
+        st.session_state["fa_msg"] = ("⚠️ Medicinale salvato, ma attenzione: è tra i farmaci da evitare di questa persona: " + "; ".join(trovate) + "." if trovate else "✅ Medicinale salvato." + _fa_msg_uso(rec))
         st.session_state.pop("fa_modulo_med", None)
         st.rerun()
 
@@ -508,8 +507,8 @@ def _fa_card(m, data_oggi, conflitti=()):
         foto = (f"<img src='{e(m['foto'], quote=True)}' alt='' style='float:right;max-width:120px;max-height:120px;"
                 "border-radius:12px;margin-left:8px'>")
     for c in conflitti:
-        extra = (f"<div class='riga' style='color:#b71c1c;font-weight:800'>🚨 Attenzione: «{e(c)}» è segnato come "
-                 f"allergia di questo profilo</div>") + extra
+        extra = (f"<div class='riga' style='color:#b71c1c;font-weight:800'>🚨 Da evitare per questa persona: "
+                 f"{e(c)}</div>") + extra
     sfondo = ";background:#ffebee" if conflitti else ""
     return (f"<div class='fa-med' style='--c:{COLORI[stato]}{sfondo}'>{foto}<div class='nome'>{CATEGORIE_MED[cat]} {e(m.get('nome', ''))}</div>"
             f"<div class='riga'>{e(riga1)}</div>"
@@ -588,6 +587,9 @@ def schermata_farmacia():
         (st.warning if _msg.startswith("⚠️") else st.success)(_msg)
     if st.session_state.get("fa_modulo_med"):
         _fa_modulo_medicinale(**st.session_state["fa_modulo_med"])
+        return
+    if st.session_state.get("fa_modulo_evita"):
+        _fe_modulo(**st.session_state["fa_modulo_evita"])
         return
     if st.session_state.get("fa_modulo_foglio"):
         _fa_modulo_foglio(**st.session_state["fa_modulo_foglio"])
@@ -1112,6 +1114,7 @@ def _fa_elimina_profilo(f, pid):
         f["registro"] = {k: r for k, r in (f.get("registro") or {}).items() if r.get("p", "p0") != pid}
         (f.get("vaccini_doc") or {}).pop(pid, None)
         (f.get("allergie") or {}).pop(pid, None)
+        (f.get("evitare") or {}).pop(pid, None)
     _fa_salva(_m, "Salute: profilo eliminato")
     usati = _fa_ids_foto_usati(_fa_dati())                  # le foto dell'archivio restano
     _fa_cancella_files([i for i in ids if i not in usati])
@@ -1711,6 +1714,7 @@ def _fa_esporta(f, pid, nomi):
         for k in chiavi:
             dati[k] = [x for x in f.get(k, []) if x.get("profilo", "p0") == pid]
         dati["allergie_dichiarate"] = (f.get("allergie") or {}).get(pid, [])
+        dati["farmaci_da_evitare"] = fe_lista(f, pid)
         dati["registro_assunzioni"] = [r for r in (f.get("registro") or {}).values() if r.get("p", "p0") == pid]
         if "stt_dati_completi" in globals():                                          # anche i dati nuovi: documenti sanitari, parametri, controlli, esenzioni, medici, dati per l'emergenza
             try:
@@ -1725,43 +1729,6 @@ def _fa_esporta(f, pid, nomi):
         with st.expander("🛠️ Per tecnici: i dati grezzi"):
             st.download_button("⬇ Scarica i dati (JSON, per tecnici)", _json.dumps(dati, ensure_ascii=False, indent=2).encode("utf-8"),
                                file_name=f"salute_{nomi[pid].replace(' ', '_')}.json", mime="application/json")
-
-
-# =====================================================================
-# ALLERGIE DICHIARATE DALL'UTENTE (confronto con nome, marca e principio attivo)
-# =====================================================================
-def _fa_termini_allergie(f, pid):
-    return [x.strip().lower() for x in (f.get("allergie") or {}).get(pid, []) if len(x.strip()) >= 3]
-
-
-def _fa_conflitti(f, pid, m):
-    testo = " ".join(str(m.get(k, "")) for k in ("nome", "marca", "principio")).lower()
-    return [t_ for t_ in _fa_termini_allergie(f, pid) if t_ in testo]
-
-
-def _fa_blocco_allergie(f, pid, nomi, medicinali):
-    termini = (f.get("allergie") or {}).get(pid, [])
-    nomi_conflitto = [m.get("nome", "") for m in medicinali if _fa_conflitti(f, pid, m)]
-    if nomi_conflitto:
-        st.error(f"🚨 Attenzione: per {nomi[pid]} questi medicinali contengono sostanze segnate come allergia: "
-                 + ", ".join(nomi_conflitto) + ".")
-    with st.expander(f"⚠️ Allergie e intolleranze di {nomi[pid]}" + (f" ({len(termini)})" if termini else "")):
-        with st.form("fa_form_allergie_" + pid):
-            testo = st.text_area("Scrivi le sostanze o i principi attivi, separati da virgola",
-                                 value=", ".join(termini), placeholder="es. amoxicillina, ibuprofene, lattosio")
-            ok = st.form_submit_button("Salva")
-        st.caption("L'app confronta solo le parole che scrivi con nome, marca e principio attivo dei medicinali. "
-                   "Se c'è un'allergia a una famiglia di farmaci, scrivi anche i nomi dei singoli principi attivi. "
-                   "Non sostituisce il parere del medico o del farmacista.")
-    if ok:
-        lista = [x.strip() for x in re.split(r"[,;\n]", testo) if x.strip()]
-        try:
-            _fa_salva(lambda f: f.setdefault("allergie", {}).__setitem__(pid, lista), "Salute: allergie")
-        except Exception as e:
-            st.error(f"Non sono riuscito a salvare: {e}")
-        else:
-            st.session_state["fa_msg"] = "✅ Allergie salvate."
-            st.rerun()
 
 
 # =====================================================================
@@ -2219,6 +2186,7 @@ table{{border-collapse:collapse;width:100%;font-size:.85rem}}th,td{{border:1px s
 <p>Gruppo sanguigno: <b>{e(next((p.get("gruppo") for p in f.get("profili", []) if p["id"] == pid), None) or "non indicato")}</b></p>
 <div class="box"><b>Riepilogo:</b> {riepilogo}</div>
 <h2>Allergie e intolleranze dichiarate</h2><p>{e(", ".join(allergie)) if allergie else "Nessuna dichiarata"}</p>
+<h2>Farmaci da evitare (controindicazioni)</h2><p>{e("; ".join(fe_controindicazioni(f, pid))) or "Nessuno indicato"}</p>
 {blocco_san}
 <h2>Terapie attive</h2><table><tr><th>Medicinale</th><th>Quantità</th><th>Giorni</th><th>Orari</th><th>Periodo</th><th>Note</th></tr>{t_ter}</table>
 <h2>Assunzioni</h2><table><tr><th>Data</th><th>Ora prevista</th><th>Medicinale</th><th>Quantità</th><th>Stato</th><th>Registrata il</th></tr>{t_dosi}</table>
@@ -2526,7 +2494,8 @@ def _fa_html_completo(d, oggi_):
         pid = p["id"]
         allergie = (f.get("allergie") or {}).get(pid, [])
         parti.append(f"<h2>👤 {e(p['nome'])}</h2><p>Gruppo sanguigno: <b>{e(p.get('gruppo') or 'non indicato')}</b><br>"
-                     f"Allergie e intolleranze dichiarate: <b>{e(', '.join(allergie)) if allergie else 'nessuna'}</b></p>")
+                     f"Allergie e intolleranze dichiarate: <b>{e(', '.join(allergie)) if allergie else 'nessuna'}</b><br>"
+                     f"Farmaci da evitare (controindicazioni): <b>{e('; '.join(fe_controindicazioni(f, pid))) or 'nessuno indicato'}</b></p>")
         dott = p.get("dottore") or {}
         if dott.get("nome") or dott.get("telefono") or dott.get("email"):
             parti.append(f"<p><b>{"La mia dottoressa" if dott.get('tipo') == "Dottoressa" else "Il mio dottore"}:</b> {e(dott.get('nome', ''))}"
@@ -3579,6 +3548,7 @@ def _fa_html_sanitaria(f, pid, intestatario):
 <div class="box"><b>Intestatario:</b> {e(intestatario)}<br><b>Gruppo sanguigno:</b> {e(profilo.get('gruppo') or 'non indicato')}<br>
 <b>Aggiornata il</b> {data_it(oggi().isoformat())}</div>{medico}
 <h2>Allergie e intolleranze ai farmaci</h2><p>{allergie_html}</p>
+<h2>Farmaci da evitare (controindicazioni)</h2><p>{e("; ".join(fe_controindicazioni(f, pid))) or '<i>nessuno indicato</i>'}</p>
 {blocco('Patologie', san.get('patologie'))}{blocco('Interventi subiti', san.get('interventi'))}
 {blocco('Storia clinica di rilievo', san.get('storia'))}{blocco('Familiarità', san.get('famiglia'))}
 {blocco('Altre informazioni', san.get('altro'))}
@@ -3623,7 +3593,7 @@ def _fa_modulo_sanitario(pid):
                                      placeholder="es. Ipertensione (dal 2015)\nDiabete tipo 2", height=110)
             all_t = st.text_area("💊 Allergie e intolleranze ai farmaci (separate da virgola)", value=", ".join(allergie),
                                  placeholder="es. penicillina, ibuprofene",
-                                 help="Sono le stesse del riquadro Allergie: l'app le usa per avvisarti sui medicinali.")
+                                 help="Sono le stesse del riquadro «🚨 Allergie e farmaci da evitare»: l'app le usa per avvisarti sui medicinali.")
             interventi = st.text_area("🏥 Interventi subiti (uno per riga: anno, intervento, dove)", value=san.get("interventi", ""),
                                       placeholder="es. 2019 – Appendicectomia – Ospedale Molinette", height=110)
             storia = st.text_area("📜 Storia clinica di rilievo", value=san.get("storia", ""),
@@ -3676,6 +3646,8 @@ def _fa_modulo_sanitario(pid):
                     e(" · ".join(x for x in (dott.get("nome"), dott.get("telefono")) if x)))
     _fa_sezione("💊 Allergie e intolleranze ai farmaci",
                 e(", ".join(allergie)) if allergie else "<span style='opacity:.6'>— nessuna dichiarata —</span>")
+    _fa_sezione("🚫 Farmaci da evitare (controindicazioni)", _fa_righe_html("\n".join(fe_controindicazioni(f, pid)))
+                + "<br><small>Si gestiscono in 💊 Medicinali → 🚨 Allergie e farmaci da evitare.</small>")
     _fa_sezione("🩺 Patologie", _fa_righe_html(san.get("patologie")))
     _fa_sezione("🏥 Interventi subiti", _fa_righe_html(san.get("interventi")))
     _fa_sezione("📜 Storia clinica di rilievo",

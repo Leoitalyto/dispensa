@@ -11,7 +11,7 @@ import streamlit as st
 
 SEZIONI_NAV = ["dispensa", "salute", "documenti", "archivio", "utilita"]
 NOMI_NAV = {"dispensa": "Dispensa", "salute": "Salute", "documenti": "I miei documenti", "archivio": "Archivio", "utilita": "Utilità"}
-_STATI_DA_CHIUDERE = ("fa_modulo_med", "fa_modulo_foglio", "fa_modulo_dottore", "fa_modulo_sanitario", "fa_modulo_tessera", "doc_modulo",
+_STATI_DA_CHIUDERE = ("fa_modulo_med", "fa_modulo_evita", "fa_modulo_foglio", "fa_modulo_dottore", "fa_modulo_sanitario", "fa_modulo_tessera", "doc_modulo",
                       "fa_famiglia", "fa_apri_presc", "doc_aperto", "fa_tessera_aperta")
 
 _JS_PULIZIA = r"""
