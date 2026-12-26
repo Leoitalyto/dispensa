@@ -121,6 +121,8 @@ def stt_inventario(f, pid):
     all_ = list((f.get("allergie") or {}).get(pid, [])) + list(sp.get("allergie_altre", []) or [])
     if all_:
         righe.append("Allergie: " + ", ".join(all_))
+    if "fe_controindicazioni" in globals() and fe_controindicazioni(f, pid):
+        righe.append("Farmaci da evitare: " + "; ".join(fe_controindicazioni(f, pid)))
     for k, et in (("dispositivi", "Impianti e dispositivi"), ("terapie_critiche", "Terapie importanti"), ("condizioni", "Condizioni")):
         if sp.get(k):
             righe.append(et + ": " + ", ".join(sp[k]))
@@ -424,6 +426,8 @@ def _stt_righe_emergenza(p):
     all_ = list((f.get("allergie") or {}).get(pid, [])) + list(sp.get("allergie_altre", []) or []) + ([sp["allergie_cibi"]] if sp.get("allergie_cibi") else [])
     if all_:
         r.append(["Allergie", ", ".join(all_)])
+    if "fe_controindicazioni" in globals() and fe_controindicazioni(f, pid):
+        r.append(["Farmaci da evitare", "; ".join(fe_controindicazioni(f, pid))])
     for k, et in (("dispositivi", "Impianti e dispositivi"), ("terapie_critiche", "Terapie importanti"), ("condizioni", "Condizioni")):
         if sp.get(k):
             r.append([et, ", ".join(sp[k])])

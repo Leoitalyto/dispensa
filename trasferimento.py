@@ -80,6 +80,10 @@ def tr_raccogli(f, pids, categorie, selezione=None, includi_file=True):
                 voci = [x for x in voci if x.get("id") in selezione[cat]]
             persona[cat] = voci
         persona["allergie"] = list((f.get("allergie") or {}).get(pid, [])) if "allergie" in categorie else []
+        persona["evitare"] = [dict(r) for r in (f.get("evitare") or {}).get(pid, [])] if "allergie" in categorie else []
+        if not includi_file:
+            for r in persona["evitare"]:
+                r.pop("foto", None)
         persona["vaccini_doc"] = [dict(a) for a in (f.get("vaccini_doc") or {}).get(pid, [])] if ("vaccinazioni" in categorie and includi_file) else []
         nomi_med = {m.get("id"): m.get("nome", "") for m in f.get("medicinali", [])}
         for t in persona["terapie"]:                          # la terapia ricorda il nome del medicinale anche se il medicinale non viene esportato
@@ -111,7 +115,7 @@ def tr_conteggi(payload):
     for pers in payload["persone"]:
         for k in _TR_CON_RECORD:
             c[k] += len(pers.get(k, []))
-        c["allergie"] += len(pers.get("allergie", []))
+        c["allergie"] += len(pers.get("allergie", [])) + sum(1 for r in pers.get("evitare", []) if r.get("tipo") == "controindicazione")
     return c
 
 
@@ -421,8 +425,11 @@ def tr_costruisci_import(f_dest, pacchetto, salta_duplicati=True, oggi=None):
                 vacc_doc.append(r)
                 gia_sha.add(r["sha"])
         allergie = [str(x)[:120] for x in pers.get("allergie", []) if str(x).strip()]
-        riepilogo["importati"]["allergie"] += len(allergie)
-        aggiunte.append({"pid": pid, "profilo": profilo_nuovo, "voci": nuove_voci, "vaccini_doc": vacc_doc, "allergie": allergie})
+        evitare = [{"id": uuid.uuid4().hex[:10], "tipo": r["tipo"], "foto": r["foto"] if str(r.get("foto") or "").startswith("data:image/") else "",
+                    **{k: str(r.get(k) or "")[:200] for k in ("nome", "motivo", "chi")}}
+                   for r in pers.get("evitare", []) if isinstance(r, dict) and str(r.get("nome") or "").strip() and r.get("tipo") in ("allergia", "intolleranza", "controindicazione")]
+        riepilogo["importati"]["allergie"] += len(allergie) + sum(1 for r in evitare if r["tipo"] == "controindicazione")
+        aggiunte.append({"pid": pid, "profilo": profilo_nuovo, "voci": nuove_voci, "vaccini_doc": vacc_doc, "allergie": allergie, "evitare": evitare})
 
     def modifica(f):
         f.setdefault("profili", [])
@@ -436,6 +443,10 @@ def tr_costruisci_import(f_dest, pacchetto, salta_duplicati=True, oggi=None):
             if ag["allergie"]:
                 lista = f.setdefault("allergie", {}).setdefault(ag["pid"], [])
                 lista.extend(x for x in ag["allergie"] if x.lower() not in {y.lower() for y in lista})
+            if ag["evitare"]:
+                gia_ev = f.setdefault("evitare", {}).setdefault(ag["pid"], [])
+                noti = {(y.get("tipo"), str(y.get("nome")).lower()) for y in gia_ev}
+                gia_ev.extend(r for r in ag["evitare"] if (r["tipo"], r["nome"].lower()) not in noti)
     riepilogo["pid_nuovi"] = [ag["pid"] for ag in aggiunte]
     return nuovi_file, modifica, riepilogo
 
