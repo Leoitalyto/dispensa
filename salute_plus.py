@@ -55,6 +55,14 @@ _SP_CSS = """<style>
 .st-key-sp_a_scorte button{background:linear-gradient(135deg,#66bb6a,#1b5e20) !important}
 .st-key-sp_a_tutto button{background:linear-gradient(135deg,#78909c,#37474f) !important}
 .st-key-sp_a_consigli button{background:linear-gradient(135deg,#ffca28,#ef6c00) !important}
+/* è un collegamento, non un pulsante: qui riprende l'aspetto a rilievo che vitamemo_vetro.py dà ai pulsanti vicini */
+.st-key-sp_azioni a.sp-a3d{display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;box-sizing:border-box;width:100%;min-height:64px;border-radius:22px;padding:8px 12px;
+ color:#fff !important;border:2px solid #ff8a65;font-weight:900;font-size:1.05rem;line-height:1.12;text-decoration:none !important;text-shadow:0 2px 3px rgba(0,0,0,.6),0 0 10px rgba(150,40,20,.8);
+ background:linear-gradient(rgba(255,255,255,.42) 0%,rgba(255,255,255,.14) 38%,rgba(255,255,255,0) 50%),radial-gradient(130% 85% at 50% 118%,#ff9e80 0%,transparent 62%),linear-gradient(160deg,#ff7a55 0%,#b23a1e 78%,#7d2613 100%);
+ box-shadow:inset 0 0 0 2px rgba(255,255,255,.42),inset 0 0 0 5px rgba(178,58,30,.6),inset 0 -10px 16px rgba(0,0,0,.38),inset 0 8px 12px rgba(255,255,255,.22),0 0 16px 2px rgba(255,138,101,.6),0 5px 0 #7d2613,0 10px 18px rgba(0,0,0,.55)}
+.st-key-sp_azioni a.sp-a3d span{font-size:1.6rem;line-height:1}
+.st-key-sp_azioni a.sp-a3d:active{transform:translateY(3px)}
+.st-key-sp_azioni [data-testid='stMarkdownContainer']:has(a.sp-a3d){margin:0 !important}
 .st-key-sp_azioni > div:nth-child(odd):last-child,.st-key-sp_azioni [data-testid='stVerticalBlock'] > div:nth-child(odd):last-child{grid-column:1 / -1}
 .sp-card{background:rgba(255,255,255,.88);border-radius:16px;padding:10px 14px;margin:8px 0;color:#1b2b2b}
 .sp-alert{background:#ffebee;border:2px solid #c62828;border-radius:16px;padding:10px 14px;margin:8px 0;color:#7f0000;font-weight:700}
@@ -294,6 +302,31 @@ def _sp_modulo_tessera(pid):
 # ---------------------------------------------------------------------------------------------------------------------
 # la riga dei pulsanti sotto i tre riquadri, e le pagine nuove
 # ---------------------------------------------------------------------------------------------------------------------
+# «🫀 Anatomia 3D» (Leonardo, 27/12/2026): apre AnatomyLearning, un'app separata. Nessun dato di VitaMemo le viene passato.
+SP_A3D_PACCHETTO = "com.AnatomyLearning.Anatomy3DViewer3"
+SP_A3D_ANDROID = ("intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=" + SP_A3D_PACCHETTO
+                  + ";S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3D" + SP_A3D_PACCHETTO + ";end")
+SP_A3D_IPHONE = "https://apps.apple.com/app/id1593953398"
+SP_A3D_COMPUTER = "https://browser.anatomylearning.com/"          # il visore ufficiale per computer (sui telefoni non funziona)
+
+
+def sp_a3d_link(user_agent):
+    """(indirizzo, target) giusto per il dispositivo: app Android (o Play Store se manca), App Store su iPhone, visore web sul computer."""
+    ua = str(user_agent or "").lower()
+    if "android" in ua:
+        return SP_A3D_ANDROID, "_top"
+    if "iphone" in ua or "ipad" in ua:
+        return SP_A3D_IPHONE, "_blank"
+    return SP_A3D_COMPUTER, "_blank"
+
+
+def _sp_a3d_dispositivo():
+    try:
+        return sp_a3d_link(st.context.headers.get("User-Agent", ""))
+    except Exception:
+        return sp_a3d_link("")
+
+
 def sp_riga_azioni(pid):
     f = _fa_dati()
     p = _sp_profilo(f, pid)
@@ -316,6 +349,10 @@ def sp_riga_azioni(pid):
         s_ = st.button("💊 Scorte e rinnovo ricette" + (f" · {n_s} in esaurimento" if n_s else ""), key="sp_a_scorte", width="stretch") if "scorta_pagina" in globals() else False
         j_ = st.button("📋 Tutti i dati e documenti", key="sp_a_tutto", width="stretch")
         k_ = st.button("💡 Consigli e informazioni", key="sp_a_consigli", width="stretch") if "scm_pagina" in globals() else False
+        a3d, a3d_target = _sp_a3d_dispositivo()
+        st.markdown(f"<a class='sp-a3d' href='{_sp_e(a3d)}' target='{a3d_target}' rel='noopener'><span>🫀</span>Anatomia 3D</a>", unsafe_allow_html=True)
+    if a3d.startswith("intent:") and "rc_apri_app_js" in globals():
+        rc_apri_app_js()                                          # online siamo in una finestra: l'app si apre dalla pagina principale (utilita.py)
     for premuto, vista in ((a, "medici"), (b, "critici"), (c, "scheda"), (d, "bambino"), (e, "docsan"), (g, "parametri"), (h, "controlli"), (i_, "esenzioni"), (s_, "scorte"), (j_, "tutto"), (k_, "consigli")):
         if premuto:
             st.session_state["sp_modulo"] = {"vista": vista, "pid": pid}

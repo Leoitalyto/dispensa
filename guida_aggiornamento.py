@@ -497,6 +497,18 @@ GA_DOVE.update({"d_richiami": ("dispensa",)})
 GA_NOVITA.append(("nv_richiami", "🛡️", "Richiami alimentari & Supermercati", "Dispensa: richiami ufficiali di 8 paesi tradotti nella tua lingua, catene europee e controllo dei prodotti che hai in casa"))
 GA_NOVITA.append(("nv_home12", "🌍", "Home con 12 pulsanti e omino spostabile", "Spesa Smart e Scadenziario ora sono nell'immagine della Home; il robottino si trascina dove vuoi e resta lì in tutte le pagine"))
 
+# ---- 27/12/2026: «🫀 Anatomia 3D» in Salute (salute_plus.py)
+GA_SCHEDE["f_anatomia3d"] = ("🫀 Anatomia 3D: il corpo umano in tre dimensioni",
+    """In **Salute**, fra i pulsanti colorati, tocca **🫀 Anatomia 3D**.
+- **Telefono Android**: si apre l'app **AnatomyLearning**. Se non è installata, si apre la sua pagina nel **Play Store**.
+- **iPhone**: si apre la sua pagina nell'**App Store**.
+- **Computer**: si apre il visore 3D sul sito di AnatomyLearning, in una scheda nuova.
+
+AnatomyLearning è un'app **separata**, di un altro autore: non vede i tuoi dati di Salute e alcune sue parti possono essere a pagamento. Per tornare qui usa il tasto **Indietro** o riapri VitaMemo.""",
+    "anatomia 3d corpo umano muscoli ossa organi scheletro nervi vene anatomylearning atlante modello")
+GA_DOVE.update({"f_anatomia3d": ("farmacia",)})
+GA_NOVITA.append(("nv_anatomia3d", "🫀", "Anatomia 3D", "Salute → 🫀 Anatomia 3D: apre il corpo umano in 3D dell'app AnatomyLearning"))
+
 try:
     _ga_applica()                                                            # applica ANCHE le schede e le novità scritte qui sotto la prima applicazione
 except Exception:
