@@ -459,8 +459,9 @@ def _sz_modulo(sz, pid):
 # ---------------------------------------------------------------------------------------------------------------------
 def _sz_impostazioni(sz, voci, adesso):
     imp = dict(sz.get("impostazioni") or {})
-    with st.expander("⚙️ Avvisi, suoni e riepilogo"):
-        st.caption("Gli avvisi arrivano **anche ad app chiusa** sui canali scelti in **Utilità → 🔔 Avvisi** (Telegram, email, WhatsApp, SMS): il suono è quello di quell'app. "
+    with st.expander("⚙️ Avvisi e suoni"):
+        st.caption("Gli avvisi dello Scadenziario si vedono e suonano **nell'app aperta**. Ad app chiusa arrivano solo le **visite mediche** (un giorno e un'ora prima) sui canali che hai scelto in Salute; "
+                   "bollette, auto, documenti e compleanni hanno già il loro avviso. "
                    "Il **suono qui sotto** è quello che senti **nell'app aperta**. Per avere la **sveglia del telefono** con suono e vibrazione anche senza internet, usa "
                    "**📅 Metti nel calendario del telefono** qui sotto.")
         c1, c2 = st.columns(2, gap="small")
@@ -487,19 +488,6 @@ def _sz_impostazioni(sz, voci, adesso):
         cat_sel = st.selectbox("Categoria", list(SZ_CATEGORIE), format_func=lambda c: " ".join(SZ_CATEGORIE[c]), key="szi_cat")
         base_cat = dict(SZ_AVVISI_BASE, anticipi=list(SZ_AVVISI_CATEGORIA.get(cat_sel, SZ_AVVISI_BASE["anticipi"])), **((imp.get("avvisi_categoria") or {}).get(cat_sel) or {}))
         nuova_cat = _sz_ui_avvisi("szi_av_" + cat_sel, base_cat, imp, con_suono=False)
-        st.markdown("**☀️ Riepilogo automatico**")
-        rp = dict(imp.get("riepilogo") or {})
-        c3, c4 = st.columns(2, gap="small")
-        rp_on = c3.toggle("Ogni giorno", value=bool(rp.get("attivo")), key="szi_rp")
-        try:
-            rp_ora = c4.time_input("Alle", value=_szdt.strptime(rp.get("ora") or "07:30", "%H:%M").time(), key="szi_rp_ora", step=900)
-        except Exception:
-            rp_ora = None
-        c5, c6 = st.columns(2, gap="small")
-        rp_set = c5.toggle("Anche ogni settimana", value=bool(rp.get("settimanale")), key="szi_rps")
-        giorni = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
-        rp_g = c6.selectbox("Il", list(range(7)), index=int(sz_num(rp.get("giorno")) or 0), format_func=lambda i: giorni[i], key="szi_rpg")
-        st.caption("Il riepilogo e gli avvisi partono tra le 6 e le 23 circa (il controllo automatico gira ogni mezz'ora).")
         if st.button("💾 Salva le impostazioni", key="szi_ok", type="primary", width="stretch"):
             rif_file = None
             if imp.get("_nuovo_file") is not None:
@@ -514,7 +502,6 @@ def _sz_impostazioni(sz, voci, adesso):
                 i_["suono"], i_["vibrazione"] = suono, vib
                 i_["suoni_categoria"] = {k_: v_ for k_, v_ in suoni_cat.items() if v_}
                 i_.setdefault("avvisi_categoria", {})[cat_sel] = nuova_cat
-                i_["riepilogo"] = {"attivo": rp_on, "ora": rp_ora.strftime("%H:%M") if rp_ora else "07:30", "settimanale": rp_set, "giorno": rp_g}
                 if rif_file:
                     i_["suono_file"] = rif_file
                 sz_log(sz_, "impostazioni")
@@ -766,9 +753,8 @@ Scrivi **titolo**, (se vuoi) **descrizione**, **data**, **ora**, **categoria** (
          "scadenza personale nuova telefonare pacco commissione ricorrenza ripete categoria importo foto"),
         ("🔔 Avvisi e suoni",
          """Per ogni attività scegli **quando avvisarti**: 30, 15, 7, 3, 1 giorno prima, 1 ora prima, all'ora stabilita, oppure un tempo tuo (minuti, ore, giorni). Puoi farlo **ripetere ogni giorno finché non confermi**, o metterlo **in pausa** fino a una data.
-Gli avvisi arrivano **anche ad app chiusa** su Telegram, email, WhatsApp o SMS (quelli scelti in **Utilità → 🔔 Avvisi**). Ogni categoria ha i suoi avvisi di base (in **⚙️ Avvisi, suoni e riepilogo**).
-**Suoni**: scegli il suono (anche diverso per categoria o un **tuo file**) e tocca **▶ Ascolta**. Il suono e la vibrazione si sentono **con l'app aperta**; per avere la **sveglia del telefono** anche ad app chiusa e senza internet usa **📅 Metti nel calendario del telefono**.
-**☀️ Riepilogo**: ogni mattina all'ora che vuoi (e, se vuoi, uno settimanale) con cosa fare oggi, appuntamenti, pagamenti, cose in ritardo e i prossimi giorni.""",
+Questi avvisi si vedono **nell'app aperta**. Ad app chiusa arrivano solo le **visite mediche**, un giorno e un'ora prima, su Telegram, email o WhatsApp. Ogni categoria ha i suoi avvisi di base (in **⚙️ Avvisi e suoni**).
+**Suoni**: scegli il suono (anche diverso per categoria o un **tuo file**) e tocca **▶ Ascolta**. Il suono e la vibrazione si sentono **con l'app aperta**; per avere la **sveglia del telefono** anche ad app chiusa e senza internet usa **📅 Metti nel calendario del telefono**.""",
          "avvisi notifiche anticipo giorni ore minuti suono vibrazione ascolta calendario telefono sveglia riepilogo mattina settimanale pausa ripeti"),
         ("🔎 Cerca e filtra",
          """In **🔎 Cerca e filtra** scrivi una parola (es. «bollo», «dentista») oppure scegli **categoria, stato, priorità, sezione**, o **solo le mie scadenze**.

@@ -2073,6 +2073,11 @@ def _fa_blocco_avvisi():
             av_stato_breve(d)                                           # «📨 Prova richiesta alle 22:39: in attesa» visibile anche a tendina chiusa
         except Exception:
             pass
+    if "ag_pannello" in globals():
+        try:
+            ag_pannello(d)                                              # ⏰ avvisi a ora precisa con Google (avvisi_google.py), solo per il capo famiglia
+        except Exception as _e_ag:
+            st.caption(f"(gli avvisi con Google non sono disponibili adesso: {type(_e_ag).__name__})")
     with st.expander("🔔 Scegli come ricevere gli avvisi", _aperta=bool(st.session_state.get("av_aperta"))):
         st.caption("Puoi attivare più canali insieme: gli avvisi arrivano su tutti quelli che spunti.")
         _fa_guida_avvisi()
