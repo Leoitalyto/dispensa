@@ -306,7 +306,8 @@ def _sp_modulo_tessera(pid):
 # ---------------------------------------------------------------------------------------------------------------------
 # «🫀 Anatomia 3D» (Leonardo, 27/12/2026): apre AnatomyLearning, un'app separata. Nessun dato di VitaMemo le viene passato.
 # Android: Chrome apre da una pagina web solo le app che lo permettono (filtro BROWSABLE nel loro manifesto); le altre, anche se installate, finiscono
-# all'indirizzo di riserva, cioè il Play Store, dove c'è «Apri» (visto sul telefono di Leonardo il 27/12/2026). «market://launch» non funziona più da
+# all'indirizzo di riserva, cioè il Play Store, dove c'è «Apri» solo se l'app è stata installata
+# da lì: se viene da un'altra fonte c'è soltanto «Disinstalla» (visto sul telefono di Leonardo il 27/12/2026). «market://launch» non funziona più da
 # agosto 2026. Per questo il pulsante dice prima cosa toccare. Si scrive «intent:#Intent» e non «intent://#Intent»: con le due barre Android
 # riceve anche un indirizzo vuoto («//») e non trova mai l'app.
 SP_A3D_PACCHETTO = "com.AnatomyLearning.Anatomy3DViewer3"
@@ -356,7 +357,7 @@ def sp_riga_azioni(pid):
         j_ = st.button("📋 Tutti i dati e documenti", key="sp_a_tutto", width="stretch")
         k_ = st.button("💡 Consigli e informazioni", key="sp_a_consigli", width="stretch") if "scm_pagina" in globals() else False
         a3d, a3d_target = _sp_a3d_dispositivo()
-        a3d_nota = "<small>Se vedi il Play Store, tocca «Apri»</small>" if a3d.startswith("intent:") else ""
+        a3d_nota = "<small>Se esce il Play Store: tocca «Apri» o l'icona dell'app sul telefono</small>" if a3d.startswith("intent:") else ""
         st.markdown(f"<a class='sp-a3d' href='{_sp_e(a3d)}' target='{a3d_target}' rel='noopener'><span>🫀</span><b>Anatomia 3D{a3d_nota}</b></a>", unsafe_allow_html=True)
     if a3d.startswith("intent:") and "rc_apri_app_js" in globals():
         rc_apri_app_js()                                          # online siamo in una finestra: l'app si apre dalla pagina principale (utilita.py)
