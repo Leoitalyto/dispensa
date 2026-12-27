@@ -4,7 +4,7 @@ preventivo, appuntamenti, piano dei pagamenti (rate), pagamenti fatti con le ric
 Dati: d["farmacia"]["percorsi"] = [{
     id, profilo, titolo, tipo, stato ("In corso" | "Concluso" | "Sospeso"), creato_il, note,
     struttura {nome, indirizzo, telefoni[], email, medico, partita_iva},
-    preventivo {numero, data, totale, righe[{descrizione, dente, importo}], note},
+    preventivo {numero, data, totale, righe[{descrizione, dente, importo}], note, in_attesa (si aspetta ancora quello scritto)},
     appuntamenti [{id, data, ora, cosa, note, fatto, esito}],
     rate [{id, scadenza, importo, nota}],                     piano dei pagamenti (vuoto = pagamento libero)
     pagamenti [{id, data, importo, metodo, riferimento, nota, fattura, allegati[]}],
@@ -547,6 +547,8 @@ def _pc_card(p, oggi_):
     if t["totale"]:
         righe.append(f"<div class='pc-bar'><i style='width:{t['percentuale']}%'></i></div><small>💶 Pagato {pc_euro(t['pagato'])} su {pc_euro(t['totale'])} "
                      f"· da pagare <b>{pc_euro(t['residuo'])}</b></small>")
+    if (p.get("preventivo") or {}).get("in_attesa"):
+        righe.append("<br><small style='color:#ffd36e'>⏳ In attesa del preventivo scritto</small>")
     if t["scadute"]:
         righe.append(f"<br><small style='color:#ff8a98'>⚠️ {len(t['scadute'])} rata/e scaduta/e: {pc_euro(sum(x['residuo'] for x in t['scadute']))}</small>")
     if p.get("stato") != "In corso":
@@ -637,11 +639,13 @@ def _pc_dialogo_nuovo(pid, persona, oggi_):
         elif modo == "A rate" and tot:
             c1, c2 = st.columns(2, gap="small")
             acc = c1.number_input("Acconto €", min_value=0.0, max_value=float(tot), value=0.0, step=50.0, format="%.2f", key=f"pc_n_acc_{g}")
-            n = c2.number_input("Numero di rate", min_value=1, max_value=120, value=12, key=f"pc_n_nr_{g}")
+            n = c2.number_input("Numero di rate", min_value=1, max_value=120, value=None, step=1, placeholder="scrivi quante", key=f"pc_n_nr_{g}")
             c1, c2 = st.columns(2, gap="small")
             prima = c1.date_input("Prima rata il", value=pc_aggiungi_mesi(oggi_, 1), format="DD/MM/YYYY", key=f"pc_n_pr1_{g}")
             ogni = c2.selectbox("Ogni", [1, 2, 3, 6], format_func=lambda m: "mese" if m == 1 else f"{m} mesi", key=f"pc_n_ogni_{g}")
-            rate = pc_genera_rate(tot, n, prima, ogni, acc, oggi_)
+            rate = pc_genera_rate(tot, n, prima, ogni, acc, oggi_) if n else []      # mai rate inventate: senza il numero non si crea il piano
+            if not n:
+                st.caption("Non sai ancora quante rate saranno? Lascia vuoto: la cartella si crea senza scadenze e le aggiungi quando c'è l'accordo.")
             if rate:
                 st.caption(f"{len(rate)} scadenze: " + ", ".join(f"{pc_data_it(r['scadenza'])} {pc_euro(r['importo'])}" for r in rate[:4]) + (" …" if len(rate) > 4 else "")
                            + " — le potrai cambiare una per una.")
@@ -718,7 +722,10 @@ def _pc_dettaglio(p, persona, oggi_):
                 f"<div class='pc-k{' rosso' if t['scadute'] else ''}'><span>Da pagare</span><b>{pc_euro(t['residuo'])}</b></div>"
                 f"<div class='pc-k'><span>Prossimo appuntamento</span><b>{_pc_e(pc_data_it(app['data']) + (' ' + app['ora'] if app.get('ora') else '')) if app else '—'}</b></div>"
                 f"<div class='pc-k{' rosso' if pr and pr['stato'] == 'scaduta' else ''}'><span>Prossima rata</span>"
-                f"<b>{(pc_euro(pr['residuo']) + ' · ' + pc_data_it(pr['scadenza'])) if pr else '—'}</b></div></div>", unsafe_allow_html=True)
+                f"<b>{(pc_euro(pr['residuo']) + ' · ' + pc_data_it(pr['scadenza'])) if pr else 'Da definire' if t['residuo'] and not t['rate'] else '—'}</b></div></div>",
+                unsafe_allow_html=True)
+    if (p.get("preventivo") or {}).get("in_attesa"):
+        st.info("⏳ In attesa del preventivo scritto (su carta o per email). Quando arriva, aggiungilo in 📄 Documenti e togli la spunta in 🦷 Preventivo.")
     if t["totale"]:
         st.markdown(f"<div class='pc-bar'><i style='width:{t['percentuale']}%'></i></div><small>{t['percentuale']}% pagato</small>", unsafe_allow_html=True)
     if t["scadute"]:
@@ -985,13 +992,18 @@ def _pc_dialogo_rate(p, oggi_):
             totale = c1.number_input("Totale €", min_value=0.0, value=float(tot), step=50.0, format="%.2f", key="pc_r_tot")
             acc = c2.number_input("Acconto €", min_value=0.0, value=0.0, step=50.0, format="%.2f", key="pc_r_acc")
             c1, c2, c3 = st.columns(3, gap="small")
-            n = c1.number_input("Rate", min_value=1, max_value=120, value=12, key="pc_r_n")
+            n = c1.number_input("Rate", min_value=1, max_value=120, value=None, step=1, placeholder="quante", key="pc_r_n")
             prima = c2.date_input("Prima rata", value=pc_aggiungi_mesi(oggi_, 1), format="DD/MM/YYYY", key="pc_r_pr")
             ogni = c3.selectbox("Ogni", [1, 2, 3, 6], format_func=lambda m: "mese" if m == 1 else f"{m} mesi", key="pc_r_ogni")
-            if st.button("⚙️ Crea il piano (sostituisce quello qui sotto)", key="pc_r_gen", width="stretch"):
+            if st.button("⚙️ Crea il piano (sostituisce quello qui sotto)", key="pc_r_gen", width="stretch", disabled=not n):
                 st.session_state["pc_r_bozza"] = pc_genera_rate(totale, n, prima, ogni, acc, oggi_)
                 st.session_state["pc_r_giro"] = st.session_state.get("pc_r_giro", 0) + 1
                 st.rerun(scope="fragment")
+        if p.get("rate") and st.button("🧹 Accordi non ancora definiti: togli tutte le rate", key="pc_r_via", width="stretch",
+                                       help="Toglie le scadenze e i loro avvisi. Il totale del preventivo e i pagamenti già fatti restano."):
+            _pc_modifica(p["id"], lambda pp: pp.__setitem__("rate", []), "rate tolte, accordi da definire")
+            st.session_state.pop("pc_r_bozza", None)
+            st.rerun()
         bozza = st.session_state.get("pc_r_bozza", p.get("rate") or [])
         df = pd.DataFrame([{"Scadenza": pc_d(r.get("scadenza")), "Importo €": pc_num(r.get("importo")), "Nota": r.get("nota", "")} for r in bozza]
                           or [{"Scadenza": None, "Importo €": None, "Nota": ""}])
@@ -1098,11 +1110,12 @@ def _pc_dialogo_preventivo(p):
         ed = st.data_editor(_pc_tabella_righe(pv.get("righe") or []), num_rows="dynamic", hide_index=True, width="stretch", key="pc_pv_ed",
                             column_config={"Importo €": st.column_config.NumberColumn(format="%.2f €")})
         note = st.text_area("Condizioni / note", value=pv.get("note", ""), key="pc_pv_note")
+        attesa = st.checkbox("⏳ Aspetto ancora il preventivo scritto (carta o email)", value=bool(pv.get("in_attesa")), key="pc_pv_att")
         if st.button("💾 Salva", type="primary", key="pc_pv_ok", width="stretch"):
             rr = [{"descrizione": str(r["Descrizione"]).strip(), "dente": str(r.get("Dente") or "").strip(), "importo": pc_num(r.get("Importo €"))}
                   for _i, r in ed.iterrows() if str(r.get("Descrizione") or "").strip()]
             _pc_modifica(p["id"], lambda pp: pp.__setitem__("preventivo", {"numero": num.strip(), "data": d.isoformat() if d else "", "totale": round(tot, 2) if tot else None,
-                                                                          "righe": rr, "note": note.strip()}), "preventivo")
+                                                                          "righe": rr, "note": note.strip(), "in_attesa": attesa}), "preventivo")
             st.rerun()
     st.dialog("🦷 Preventivo", width="large")(_corpo)()
 
