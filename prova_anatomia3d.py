@@ -33,7 +33,7 @@ with sync_playwright() as p:
         v(box["height"] >= 60 and box["y"] >= vicino["y"] + vicino["height"] + 5 and box["width"] >= vicino["width"] - 4, f"[{nome}] grande come gli altri pulsanti: {box} {vicino}")
         if nome == "android":
             v("package=com.AnatomyLearning.Anatomy3DViewer3;" in h and "browser_fallback_url=https%3A%2F%2Fplay.google.com" in h, "[android] apre l'app, o il Play Store")
-            v("tocca «Apri»" in a.inner_text(), "[android] il pulsante dice di toccare «Apri» nel Play Store")
+            v("l'icona dell'app" in a.inner_text(), "[android] il pulsante dice cosa fare se si apre il Play Store")
             v(pg.evaluate("!!window.__rcIntentOK"), "[android] lo script che apre le app dalla finestra di Streamlit Cloud è attivo")
         if FOTO:
             pg.screenshot(path=f"{FOTO}/{nome}.png")

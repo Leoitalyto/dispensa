@@ -500,7 +500,7 @@ GA_NOVITA.append(("nv_home12", "🌍", "Home con 12 pulsanti e omino spostabile"
 # ---- 27/12/2026: «🫀 Anatomia 3D» in Salute (salute_plus.py)
 GA_SCHEDE["f_anatomia3d"] = ("🫀 Anatomia 3D: il corpo umano in tre dimensioni",
     """In **Salute**, fra i pulsanti colorati, tocca **🫀 Anatomia 3D**.
-- **Telefono Android**: di solito si apre la pagina di **AnatomyLearning** nel **Play Store**. Se l'app è già installata tocca **Apri**, altrimenti **Installa**. Chrome non può aprire da solo le app che non lo permettono.
+- **Telefono Android**: di solito si apre la pagina di **AnatomyLearning** nel **Play Store**. Se l'app è già installata tocca **Apri**, altrimenti **Installa**. Se vedi solo **Disinstalla**, la tua copia non viene dal Play Store: **non toccarlo**, apri l'app dalla sua **icona** sul telefono. Chrome non può aprire da solo le app che non lo permettono.
 - **iPhone**: si apre la sua pagina nell'**App Store**.
 - **Computer**: si apre il visore 3D sul sito di AnatomyLearning, in una scheda nuova.
 
