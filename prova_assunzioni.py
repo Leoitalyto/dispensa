@@ -1,5 +1,5 @@
 """Prova di «💊 HO PRESO UN MEDICINALE» (salute_assunzioni.py): registrazioni, scorte senza doppioni, estratto conto, PDF.
-Uso: python3 prova_assunzioni.py [percorso di promemoria.py di dispensa-dati, per controllare che la scorta sia calcolata uguale]"""
+Uso: python3 prova_assunzioni.py [avvisi_testi.py, per controllare che la scorta sia calcolata uguale]"""
 import copy, html, io, re, sys, base64
 from datetime import date, datetime, timedelta
 from PIL import Image
@@ -100,13 +100,11 @@ v("prevista, non segnata" in testo(g["asr_html_estratto"](es, "Leo", OGGI)), "PD
 if len(sys.argv) > 1:
     h = {"re": re, "datetime": datetime, "date": date, "timedelta": timedelta, "calendar": __import__("calendar"), "_ti_cal": __import__("calendar")}
     src = open(sys.argv[1], encoding="utf-8").read()
-    for n in ["_SCORTA_PAROLE", "_scorta_num", "_scorta_data", "scorta_parse_dose", "_scorta_terapie_di", "_scorta_consumo_terapie", "_scorta_aggiungi_mesi", "scorta_freq_valida", "_scorta_e_giorno_di_dose", "scorta_calcola", "_ti_data", "ter_intervallo", "_ti_aggiungi_mesi", "terapia_e_giorno", "data_di", "dosi_del_giorno", "dosi_in_ritardo", "RITARDO_DOSE_MIN"]:
+    for n in ["_SCORTA_PAROLE", "_scorta_num", "_scorta_data", "scorta_parse_dose", "_scorta_terapie_di", "_scorta_consumo_terapie", "_scorta_aggiungi_mesi", "scorta_freq_valida", "_scorta_e_giorno_di_dose", "scorta_calcola", "_ti_data", "ter_intervallo", "_ti_aggiungi_mesi", "terapia_e_giorno", "data_di", "dosi_del_giorno"]:
         m = re.search(rf"^(def {n}\(.*?|{n} = .*?)(?=^\S)", src, re.S | re.M)
         if m: exec(m.group(1), h)
     g["asr_extra"](f, "p0", "m1", "Cardioaspirina", 2, "2", ORA - timedelta(days=2)); m = f["medicinali"][0]
-    v(all(h["scorta_calcola"](m, f["terapie"], "p0", OGGI + timedelta(days=i)) == g["scorta_calcola"](m, f["terapie"], "p0", OGGI + timedelta(days=i)) for i in range(20)), "promemoria.py calcola la scorta come l'app")
-    v([x[3] for x in h["dosi_del_giorno"](f, "p0", ieri)] == [False, True], "promemoria.py riconosce la dose dimenticata")
-    v(h["dosi_del_giorno"](f_p, "p0", ieri) == [] and len(h["dosi_del_giorno"](f_p, "p0", OGGI)) == 2 and h["scorta_calcola"](f_p["medicinali"][0], f_p["terapie"], "p0", OGGI) == rest(f_p), "promemoria.py rispetta i giorni di sospensione")
-    h["persone_famiglia"] = lambda: [("Mamma", f, "p0", False)]
-    v(h["dosi_in_ritardo"](datetime(2026, 12, 25, 21, 40)) == "" and "20:00" in h["dosi_in_ritardo"](datetime(2026, 12, 26, 21, 40)), "avviso di ritardo: non parte per una dose già segnata come dimenticata")
+    v(all(h["scorta_calcola"](m, f["terapie"], "p0", OGGI + timedelta(days=i)) == g["scorta_calcola"](m, f["terapie"], "p0", OGGI + timedelta(days=i)) for i in range(20)), "avvisi_testi.py calcola la scorta come l'app")
+    v([x[3] for x in h["dosi_del_giorno"](f, "p0", ieri)] == [False, True], "avvisi_testi.py riconosce la dose dimenticata")
+    v(h["dosi_del_giorno"](f_p, "p0", ieri) == [] and len(h["dosi_del_giorno"](f_p, "p0", OGGI)) == 2 and h["scorta_calcola"](f_p["medicinali"][0], f_p["terapie"], "p0", OGGI) == rest(f_p), "avvisi_testi.py rispetta i giorni di sospensione")
 print(f"{ok}/{tot}"); sys.exit(ok != tot)

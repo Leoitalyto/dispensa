@@ -811,7 +811,7 @@ def _pc_vista_appuntamenti(p, oggi_):
     if st.button("➕ Aggiungi un appuntamento", key=f"pc_app_add_{p['id']}", type="primary", width="stretch"):
         _pc_dialogo_app(p, None, oggi_)
     if not app:
-        st.caption("Nessun appuntamento. Aggiungilo qui: lo Scadenziario ti avvisa il giorno prima e un'ora prima.")
+        st.caption("Nessun appuntamento. Aggiungilo qui: ti avviso 12, 7 e 1 giorno prima, e 4 ore prima.")
     for a in futuri + list(reversed(passati)):
         cls = "fatto" if a.get("fatto") else ("scaduta" if (pc_d(a.get("data")) or oggi_) < oggi_ else "")
         st.markdown(f"<div class='pc-riga {cls}'>{'✅' if a.get('fatto') else '📅'} <b>{_pc_e(pc_data_lunga(a.get('data')))}</b>"
@@ -825,7 +825,7 @@ def _pc_vista_appuntamenti(p, oggi_):
     if futuri:
         st.download_button("📆 Metti gli appuntamenti nel calendario del telefono (.ics)", _pc_ics(p, futuri).encode("utf-8"), file_name="appuntamenti.ics",
                            mime="text/calendar", key=f"pc_ics_{p['id']}", width="stretch")
-    st.caption("🔔 Avvisi automatici (WhatsApp, Telegram, email) dallo Scadenziario: si regolano in 📅 Scadenziario → «Visite e appuntamenti».")
+    st.caption("🔔 Avvisi automatici (WhatsApp, Telegram, email) 12, 7 e 1 giorno prima, e 4 ore prima. Si accendono e si spengono in Utilità → Avvisi → «Visite mediche».")
 
 
 def _pc_ics(p, app):
@@ -844,8 +844,9 @@ def _pc_ics(p, app):
             righe += [f"DTSTART;VALUE=DATE:{d.strftime('%Y%m%d')}"]
         if luogo:
             righe.append("LOCATION:" + luogo.replace(",", "\\,"))
-        righe += ["BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY", "DESCRIPTION:Appuntamento domani", "END:VALARM",
-                  "BEGIN:VALARM", "TRIGGER:-PT1H", "ACTION:DISPLAY", "DESCRIPTION:Appuntamento tra un'ora", "END:VALARM", "END:VEVENT"]
+        for quando, testo in (("P12D", "Appuntamento tra 12 giorni"), ("P7D", "Appuntamento tra 7 giorni"), ("P1D", "Appuntamento domani"), ("PT4H", "Appuntamento tra 4 ore")):
+            righe += ["BEGIN:VALARM", f"TRIGGER:-{quando}", "ACTION:DISPLAY", f"DESCRIPTION:{testo}", "END:VALARM"]
+        righe.append("END:VEVENT")
     righe.append("END:VCALENDAR")
     return "\r\n".join(righe)
 

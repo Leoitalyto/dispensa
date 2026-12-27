@@ -4,7 +4,7 @@
 • Il motore è avvisi_google_core.py (copia identica in dispensa-dati); il programma da mettere in Google è avvisi_google.gs.
 • Dopo OGNI salvataggio l'app prepara in sottofondo il pacchetto piccolo dei messaggi a ora precisa e, se è cambiato, lo manda a Google: così una dose appena
   registrata non fa partire «Dose non registrata». Se Google non è collegato non succede nulla e tutto resta come prima.
-• Il collegamento (solo il capo famiglia) sta in Salute, sotto «Scegli come ricevere gli avvisi»: d["avvisi_google"] = {url, segreto, dal} in dispense/admin.json (cifrato).
+• Il collegamento (solo il capo famiglia) sta in Utilità → Avvisi (avvisi_pannello.py): d["avvisi_google"] = {url, segreto, dal} in dispense/admin.json (cifrato).
 Tutti i nomi iniziano con ag_: i file dell'app condividono gli stessi nomi globali."""
 import os
 import secrets as _ag_secrets
@@ -16,23 +16,24 @@ import streamlit as st
 
 AG_FILE = "dispense/admin.json"
 AG_RIPETI_ORE = 6
+_AG_FILES = ("scadenziario_core", "avvisi_testi", "avvisi_google_core")
 
 
 @st.cache_resource(show_spinner=False)
 def _ag_modulo(versione):
     """Il motore, caricato in uno spazio tutto suo (non copre i nomi dell'app) e ricaricato se i file cambiano."""
     mod = {}
-    for nome in ("scadenziario_core", "avvisi_google_core"):
+    for nome in _AG_FILES:
         m = _ag_types.ModuleType("ag_" + nome)
         with open(os.path.join(versione[0], nome + ".py"), encoding="utf-8") as f:
             exec(compile(f.read(), nome + ".py", "exec"), m.__dict__)
         mod[nome] = m
-    mod["avvisi_google_core"].szc = mod["scadenziario_core"]
+    mod["avvisi_google_core"].szc, mod["avvisi_google_core"].txt = mod["scadenziario_core"], mod["avvisi_testi"]
     return mod["avvisi_google_core"]
 
 
 def ag_core():
-    return _ag_modulo((_cartella,) + tuple(os.path.getmtime(os.path.join(_cartella, n + ".py")) for n in ("scadenziario_core", "avvisi_google_core")))
+    return _ag_modulo((_cartella,) + tuple(os.path.getmtime(os.path.join(_cartella, n + ".py")) for n in _AG_FILES))
 
 
 @st.cache_resource(show_spinner=False)
@@ -48,13 +49,14 @@ def _ag_leggi_con(arch, mem):
         if fresca and nome not in (AG_FILE, "utenti.json") and _ag_ora.time() - fresca[0] < AG_RIPETI_ORE * 3600:
             return fresca[1]
         d = arch._leggi_aperto(nome) if hasattr(arch, "_leggi_aperto") else ag_leggi_github(arch, nome)
-        mem["schede"][nome] = (_ag_ora.time(), {k: v for k, v in d.items() if k in _AG_CHIAVI})
+        mem["schede"][nome] = (_ag_ora.time(), {k: v for k, v in d.items() if k in _AG_CHIAVI} if nome.startswith("dispense/") else d)
         return mem["schede"][nome][1]
     return leggi
 
 
 _AG_CHIAVI = ("utenti", "farmacia", "casa", "articoli", "appuntamenti", "scadenziario", "avvisi_google", "avvisi_canali", "avvisi_sezioni", "avvisi_dosi", "avvisi_casa",
-              "avvisi_famiglia_ritardi", "telegram_chat_id", "telegram_privacy", "avviso_email", "avviso_whatsapp", "avviso_whatsapp_chiave", "impostazioni")
+              "avvisi_famiglia_ritardi", "avvisi_famiglia", "avvisi_famiglia_dispensa", "avvisi_famiglia_esaurimento", "avvisi_scelte", "avvisi_servizi", "avviso_prova", "avviso_sms",
+              "auto", "compleanni", "badante", "telegram_chat_id", "telegram_privacy", "avviso_email", "avviso_whatsapp", "avviso_whatsapp_chiave", "impostazioni")
 
 
 def ag_leggi_github(arch, nome):
@@ -103,7 +105,7 @@ def _ag_lavora(arch, core, mem):
 
 def ag_pianifica(nome=""):
     """Dopo un salvataggio (o all'apertura): invio in sottofondo, l'app non aspetta."""
-    if nome and not (nome.startswith("dispense/") or nome == "utenti.json"):
+    if nome and not (nome.startswith("dispense/") or nome in ("utenti.json", "famiglia/dispensa.json")):
         return
     mem = _ag_memoria()
     mem["schede"].pop(nome, None)
@@ -138,9 +140,8 @@ except Exception:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# il riquadro in Salute
+# il collegamento (lo disegna avvisi_pannello.py in Utilità → Avvisi)
 # ---------------------------------------------------------------------------------------------------------------------
-_AG_TIPI = {"dose": "dose di un medicinale", "ritardo": "controllo «Dose non registrata»", "visita": "visita medica", "raccolta": "raccolta differenziata", "prodotti": "prodotti in scadenza"}
 _AG_ERRORI = {"pagina": "Google non ha dato il permesso. Nel programma di Google controlla che «Chi può accedere» sia **Chiunque** e che tu abbia toccato **Autorizza accesso**.",
               "segreto": "questo programma di Google è già collegato con un'altra chiave. In Google esegui la funzione **ricomincia**, poi riprova.",
               "indirizzo non valido": "l'indirizzo non è quello giusto: deve iniziare con https://script.google.com/macros/ e finire con /exec",
@@ -174,20 +175,41 @@ try{navigator.clipboard.writeText(p).then(si,no)}catch(e){no()}};
 </script>""".replace("__P__", _j.dumps(testo).replace("<", "\\u003c"))
 
 
+def _ag_ridisegna():
+    """Dentro la finestra degli avvisi si ridisegna solo la finestra: un ridisegno completo la chiuderebbe."""
+    try:
+        st.rerun(scope="fragment")
+    except st.errors.StreamlitAPIException:
+        st.rerun()
+
+
+def ag_stato(cfg):
+    """L'ultima risposta di Google (richiesta di nuovo dopo 5 minuti)."""
+    mem = _ag_memoria()
+    r = mem["risposta"]
+    if not r or _ag_ora.time() - r.get("letta", 0) > 300:
+        r = mem["risposta"] = dict(ag_core().chiama(cfg, "stato", 20), letta=_ag_ora.time())
+    return r
+
+
+def ag_collegato():
+    """Vero se gli avvisi a ora precisa li manda Google (vale per tutte le persone dell'app)."""
+    try:
+        return ag_core().google_collegato(carica_dati(crea_archivio(), AG_FILE) or {})
+    except Exception:
+        return False
+
+
 def ag_pannello(d):
     """Solo per il capo famiglia: collega Google, mostra se funziona, manda una prova."""
-    if not ("fam_e_capo" in globals() and fam_e_capo()) or st.session_state.get("percorso") != AG_FILE:
-        return
-    if not st.session_state.get("fa_altre_aperte"):                    # «Altre funzioni di Salute» è chiuso: non si disegna e non si chiama Google
-        return
     cfg = d.get("avvisi_google") if isinstance(d.get("avvisi_google"), dict) else {}
     mem, core = _ag_memoria(), ag_core()
     msg = st.session_state.pop("ag_msg", None)
-    with st.expander("⏰ Avvisi a ora precisa con Google" + (" ✅" if cfg.get("url") else ""), _aperta=bool(msg)):
+    with st.expander("🔗 Collegamento con Google" + (" ✅" if cfg.get("url") else ""), expanded=bool(msg) or not cfg.get("url")):
         if msg:
             (st.success if msg[0] else st.error)(msg[1])
         if not cfg.get("url"):
-            st.caption("Google manda all'ora giusta **dosi, «Dose non registrata», visite, raccolta differenziata e prodotti**. È gratis e non dipende da GitHub. Si collega una volta sola.")
+            st.caption("Google manda gli avvisi **all'ora giusta**, è gratis e non dipende da GitHub. Si collega una volta sola, **da un computer** (dal telefono Google non lascia incollare il programma).")
             with open(os.path.join(_cartella, "avvisi_google.gs"), encoding="utf-8") as f:
                 programma = f.read()
             st.markdown("**1.** Copia il programma")
@@ -225,11 +247,9 @@ def ag_pannello(d):
                     st.session_state["ag_msg"] = (True, "Google è collegato. " + ("Ti ho mandato una prova: " + _ag_esiti(r) if r.get("ok") else "Ora tocca «Manda una prova»."))
                 else:
                     st.session_state["ag_msg"] = (False, "Non è collegato: " + ag_errore(r))
-                st.rerun()
+                _ag_ridisegna()
             return
-        r = mem["risposta"]
-        if not r or _ag_ora.time() - r.get("letta", 0) > 300:
-            r = mem["risposta"] = dict(core.chiama(cfg, "stato", 20), letta=_ag_ora.time())
+        r = ag_stato(cfg)
         nato = r.get("dal") or 0
         if not r.get("ok"):
             st.error("⚠️ " + ag_errore(r))
@@ -241,14 +261,14 @@ def ag_pannello(d):
             st.error("⚠️ Il controllo automatico di Google è fermo. Apri il programma in Google e guarda se chiede di nuovo il permesso.")
         if r.get("ok"):
             p = r.get("prossimo")
-            st.caption((f"Prossimo avviso: **{_AG_TIPI.get(p['tipo'], p['tipo'])}**, {_ag_testo_ora(p['t'])}. " if p else "Per ora non c'è nessun avviso in programma. ")
+            st.caption((f"Prossimo avviso: **{(core.CATEGORIE.get(p['tipo']) or ('', p['tipo']))[1]}**, {_ag_testo_ora(p['t'])}. " if p else "Per ora non c'è nessun avviso in programma. ")
                        + ("Ultimo segno di vita di GitHub: " + _ag_testo_ora(r["battito"]) + "." if r.get("battito") else ""))
         c1, c2 = st.columns(2, gap="small")
         if c1.button("📨 Manda una prova", key="ag_prova", width="stretch"):
             with st.spinner("Mando…"):
                 r = core.chiama(cfg, "prova", 90)
             st.session_state["ag_msg"] = (True, "Prova: " + _ag_esiti(r)) if r.get("ok") else (False, ag_errore(r))
-            st.rerun()
+            _ag_ridisegna()
         if c2.button("Scollega", key="ag_scollega", width="stretch"):
             r = core.chiama(cfg, "spegni", 40)
             if r.get("ok") or r.get("errore") == "da collegare":
@@ -257,7 +277,7 @@ def ag_pannello(d):
                 st.session_state["ag_msg"] = (True, "Google è scollegato: tutti gli avvisi tornano a GitHub.")
             else:
                 st.session_state["ag_msg"] = (False, "Non sono riuscito a fermare Google, quindi resta collegato. " + ag_errore(r))
-            st.rerun()
+            _ag_ridisegna()
 
 
 def _ag_esiti(r):

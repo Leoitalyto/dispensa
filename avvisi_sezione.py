@@ -13,7 +13,7 @@ _AVS_CAPACITA = {
     "compleanni": {"giorni": True, "ora": True, "canali": True, "suono": False, "invio": True},
     "badante": {"giorni": True, "ora": True, "canali": True, "suono": False, "invio": True},
 }
-_AVS_GIORNI_PRED = {"dispensa": (60, 30, 14, 7, 1, 0), "salute": (60, 30, 14, 7, 1, 0), "casa": (30, 14, 7, 1, 0),
+_AVS_GIORNI_PRED = {"dispensa": (30, 14, 7), "salute": (60, 30, 14, 7, 1, 0), "casa": (30, 14, 7, 1, 0),
                     "auto": (90, 30, 15, 3, 0), "documenti": (180, 90), "compleanni": (7, 1, 0), "badante": (3, 0)}
 _AVS_GIORNI_SCELTA = (90, 60, 45, 30, 21, 14, 10, 7, 5, 3, 2, 1, 0)
 _AVS_GIORNI_LUNGHI = (365, 270, 180, 120, 90, 60, 30, 14, 7, 3, 1, 0)
@@ -41,16 +41,11 @@ def avs_riepilogo(d, sez):
     c = avs_cfg(d, sez)
     if not cap.get("invio"):
         return "Gli avvisi di questa sezione si vedono dentro l'app (e nel calendario, se lo scarichi)."
-    if c.get("attivo") is False:
-        return "🔕 Avvisi spenti per questa sezione."
     giorni = c.get("giorni") if isinstance(c.get("giorni"), list) and c.get("giorni") else list(_AVS_GIORNI_PRED.get(sez, ()))
-    canali = c.get("canali") if isinstance(c.get("canali"), list) else avs_canali_generali(d)
-    nomi = {k: n for k, n, _ in _AVS_CANALI}
     parti = []
     if cap.get("giorni") and giorni:
         parti.append("preavviso: " + ", ".join(("oggi" if g == 0 else f"{g} g") for g in sorted(giorni, reverse=True)))
     parti.append("ora: " + (c.get("ora") or "al mattino (circa le 7)"))
-    parti.append("canali: " + (", ".join(nomi[x] for x in canali) if canali else "nessuno (solo nell'app)"))
     if cap.get("suono"):
         parti.append("suono: " + _AVS_SUONI.get(c.get("suono") or "auto", _AVS_SUONI["auto"]).split(" ", 1)[1].split(" (")[0])
     return " · ".join(parti)
@@ -140,8 +135,8 @@ def avs_guida_testo(sez):
     righe = ["**Come ricevere gli avvisi:**"]
     if cap.get("invio"):
         righe += ["1. Apri **📇 I miei recapiti** qui sopra e scrivi i tuoi recapiti (Telegram, email, WhatsApp, SMS), una volta sola: valgono per tutte le sezioni.",
-                  "2. Spunta i canali che vuoi per questa sezione, oppure lascia «come le altre sezioni».",
-                  "3. Gli avvisi li manda un programma automatico: controlla ogni mezz'ora, quindi l'ora scelta può slittare di qualche minuto.",
+                  "2. Tocca i canali che vuoi per ogni avviso di questa sezione: si salva da solo. Li trovi tutti insieme in **Utilità → Avvisi**.",
+                  "3. Sotto ogni avviso vedi da dove arriva: **Google** è puntuale (controlla ogni 5 minuti), **GitHub** controlla alcune volte al giorno e può arrivare più tardi.",
                   "4. Per provare, sempre in **📇 I miei recapiti** premi **📨 Mandami un messaggio di prova**."]
     else:
         righe += ["Per questa sezione gli avvisi si vedono qui nell'app (campanellino con il numero) e sulla Home.",
@@ -188,7 +183,7 @@ def _avs_recapiti(d, k):
             wk = st.text_input("🔑 Chiave CallMeBot per WhatsApp", value=str(d.get("avviso_whatsapp_chiave") or ""),
                                help="La chiave che CallMeBot ti manda su WhatsApp la prima volta: senza, WhatsApp non parte.")
             sm = st.text_input("💬 Numero per gli SMS (a pagamento)", value=str(d.get("avviso_sms") or ""), placeholder="es. 333 1234567")
-            st.markdown("**Canali usati da tutte le sezioni** (quelle lasciate «come le altre sezioni»):")
+            st.markdown("**Canali che vuoi usare** (se ne togli uno, si spegne per tutti gli avvisi):")
             gen = avs_canali_generali(d)
             scelti = [cod for cod, nome, _f in _AVS_CANALI if st.checkbox(nome, value=cod in gen, key=k + "rg_" + cod)]
             ok = st.form_submit_button("💾 Salva i recapiti", width="stretch")
@@ -207,8 +202,13 @@ def _avs_recapiti(d, k):
                 else:
                     nuovi = {"telegram_chat_id": tg, "avviso_email": ml, "avviso_whatsapp": wa, "avviso_whatsapp_chiave": wk.strip(),
                              "avviso_sms": sm, "avvisi_canali": scelti}
+
+                    def _fn_rec(dd):
+                        spenti = [x for x in avs_canali_generali(dd) if x not in scelti]
+                        dd.update(nuovi)
+                        ag_core().togli_canali(dd, spenti)
                     try:
-                        salva_file(percorso_mio(), lambda dd: dd.update(nuovi), "Avvisi: recapiti")
+                        salva_file(percorso_mio(), _fn_rec, "Avvisi: recapiti")
                         st.success("✅ Recapiti salvati.")
                         d.update(nuovi)
                     except Exception as e:
@@ -238,66 +238,52 @@ def _avs_corpo(sez, etichetta):
         st.success("Per ora non c'è niente in scadenza.")
     nuovo = dict(c)
     if cap.get("invio"):
-        _att0 = c.get("attivo", True) is not False and (sez != "casa" or bool(d.get("avvisi_casa")))     # Casa: il programma guarda anche «avvisi_casa»
-        nuovo["attivo"] = st.toggle("Ricevi gli avvisi di questa sezione", value=_att0, key=k + "attivo")
-        if nuovo["attivo"]:
-            if cap.get("giorni"):
-                pred = list(_AVS_GIORNI_PRED.get(sez, (7, 1, 0)))
-                att = c.get("giorni") if isinstance(c.get("giorni"), list) and c.get("giorni") else pred
-                opz = sorted(set(_AVS_GIORNI_LUNGHI if sez == "documenti" else _AVS_GIORNI_SCELTA) | set(att), reverse=True)
-                sc = st.multiselect("Quanti giorni prima avvisarmi (0 = il giorno stesso)", opz, default=sorted(set(att), reverse=True), key=k + "giorni",
-                                    format_func=lambda g: "Il giorno stesso" if g == 0 else f"{g} giorni prima")
-                if sorted(sc, reverse=True) in (sorted(pred, reverse=True), []):
-                    nuovo.pop("giorni", None)                      # come i giorni di sempre: non si salva niente
-                else:
-                    nuovo["giorni"] = sorted(sc, reverse=True)
-            if sez == "casa":
-                st.caption("Questi giorni valgono per garanzie, manutenzioni e bollette. Le rate dell'amministrazione hanno i loro giorni, scelti nella rata.")
-            elif sez == "auto":
-                st.caption("Valgono per bollo, assicurazione, revisione, patente e simili. Le multe da pagare hanno giorni propri (15, 5, 3, 0).")
-            elif sez == "badante":
-                st.caption("Ti avviso 3 giorni prima e l'ultimo giorno in cui i soldi bastano. Si calcola da soldi consegnati, tariffa e giorni di lavoro.")
-            elif sez == "compleanni":
-                st.caption("Di solito 7 giorni prima, il giorno prima e il giorno stesso. Le persone segnate «non c'è più» non vengono avvisate.")
-            elif sez == "documenti":
-                st.caption("Di solito 180 giorni (6 mesi) e 90 giorni (3 mesi) prima della scadenza; poi ogni lunedì se è scaduto.")
-            if cap.get("ora"):
-                usa_ora = st.checkbox("Scelgo io l'ora degli avvisi", value=bool(c.get("ora")), key=k + "usaora")
-                if usa_ora:
-                    try:
-                        h, m = (c.get("ora") or "08:00").split(":")
-                        v0 = _avs_dt.time(int(h), int(m))
-                    except Exception:
-                        v0 = _avs_dt.time(8, 0)
-                    t_ = st.time_input("A che ora?", value=v0, step=1800, key=k + "ora")
-                    nuovo["ora"] = t_.strftime("%H:%M")
-                else:
-                    nuovo.pop("ora", None)
-                    st.caption("Senza ora scelta, gli avvisi arrivano al mattino.")
-            if cap.get("canali"):
-                modo = st.radio("Dove ricevere gli avvisi", ["Come le altre sezioni", "Scelgo io per questa sezione"], index=1 if isinstance(c.get("canali"), list) else 0,
-                                key=k + "modo")
-                if modo.startswith("Scelgo"):
-                    base = c.get("canali") if isinstance(c.get("canali"), list) else avs_canali_generali(d)
-                    scelti = []
-                    for cod, nome, campo in _AVS_CANALI:
-                        ha = bool(str(d.get(campo) or "").strip())
-                        if st.checkbox(nome + ("" if ha else " — manca il recapito"), value=cod in base, key=k + "c_" + cod):
-                            scelti.append(cod)
-                    if any(not str(d.get(dict((a, f) for a, _n, f in _AVS_CANALI)[x]) or "").strip() for x in scelti):
-                        st.warning("Per i canali senza recapito scrivilo qui sotto in «📇 I miei recapiti»: finché manca, quel canale non parte.")
-                    if not scelti:
-                        st.caption("Nessun canale spuntato: gli avvisi li vedi solo nell'app.")
-                    nuovo["canali"] = scelti
-                else:
-                    nuovo.pop("canali", None)
-            if cap.get("suono"):
-                chiavi = list(_AVS_SUONI)
-                s0 = c.get("suono") if c.get("suono") in _AVS_SUONI else "auto"
-                nuovo["suono"] = st.selectbox("Suono nell'app (quando si apre «Prodotti da controllare»)", chiavi, index=chiavi.index(s0),
-                                              format_func=lambda x: _AVS_SUONI[x], key=k + "suono")
-            elif cap.get("invio"):
-                st.caption("🔊 Il suono dell'avviso c'è nella Dispensa; qui il telefono usa il suono delle notifiche di Telegram, WhatsApp, email o SMS.")
+        st.markdown("**Su quali canali li vuoi** (tocca per accendere o spegnere, si salva da solo):")
+        st.markdown(_AVP_CSS, unsafe_allow_html=True)
+        _avp_messaggio()
+        avp_righe(d, _avp_dati()[1], avp_categorie(sez), "sez_")
+        nuovo.pop("attivo", None)
+        nuovo.pop("canali", None)
+        if cap.get("giorni"):
+            pred = list(_AVS_GIORNI_PRED.get(sez, (7, 1, 0)))
+            att = c.get("giorni") if isinstance(c.get("giorni"), list) and c.get("giorni") else pred
+            opz = sorted(set(_AVS_GIORNI_LUNGHI if sez == "documenti" else _AVS_GIORNI_SCELTA) | set(att), reverse=True)
+            sc = st.multiselect("Quanti giorni prima avvisarmi (0 = il giorno stesso)", opz, default=sorted(set(att), reverse=True), key=k + "giorni",
+                                format_func=lambda g: "Il giorno stesso" if g == 0 else f"{g} giorni prima")
+            if sorted(sc, reverse=True) in (sorted(pred, reverse=True), []):
+                nuovo.pop("giorni", None)                      # come i giorni di sempre: non si salva niente
+            else:
+                nuovo["giorni"] = sorted(sc, reverse=True)
+        if sez == "casa":
+            st.caption("Questi giorni valgono per garanzie, manutenzioni e bollette. Le rate dell'amministrazione hanno i loro giorni, scelti nella rata.")
+        elif sez == "auto":
+            st.caption("Valgono per bollo, assicurazione, revisione, patente e simili. Le multe da pagare hanno giorni propri (15, 5, 3, 0).")
+        elif sez == "badante":
+            st.caption("Ti avviso 3 giorni prima e l'ultimo giorno in cui i soldi bastano. Si calcola da soldi consegnati, tariffa e giorni di lavoro.")
+        elif sez == "compleanni":
+            st.caption("Di solito 7 giorni prima, il giorno prima e il giorno stesso. Le persone segnate «non c'è più» non vengono avvisate.")
+        elif sez == "documenti":
+            st.caption("Di solito 180 giorni (6 mesi) e 90 giorni (3 mesi) prima della scadenza; poi ogni lunedì se è scaduto.")
+        if cap.get("ora"):
+            usa_ora = st.checkbox("Scelgo io l'ora degli avvisi", value=bool(c.get("ora")), key=k + "usaora")
+            if usa_ora:
+                try:
+                    h, m = (c.get("ora") or "08:00").split(":")
+                    v0 = _avs_dt.time(int(h), int(m))
+                except Exception:
+                    v0 = _avs_dt.time(8, 0)
+                t_ = st.time_input("A che ora?", value=v0, step=1800, key=k + "ora")
+                nuovo["ora"] = t_.strftime("%H:%M")
+            else:
+                nuovo.pop("ora", None)
+                st.caption("Senza ora scelta, gli avvisi arrivano al mattino, alle 7.")
+        if cap.get("suono"):
+            chiavi = list(_AVS_SUONI)
+            s0 = c.get("suono") if c.get("suono") in _AVS_SUONI else "auto"
+            nuovo["suono"] = st.selectbox("Suono nell'app (quando si apre «Prodotti da controllare»)", chiavi, index=chiavi.index(s0),
+                                          format_func=lambda x: _AVS_SUONI[x], key=k + "suono")
+        elif cap.get("invio"):
+            st.caption("🔊 Il suono dell'avviso c'è nella Dispensa; qui il telefono usa il suono delle notifiche di Telegram, WhatsApp, email o SMS.")
     if cap.get("invio"):
         _avs_recapiti(d, k)
     nuovo["calendario"] = st.toggle("Vedi questi avvisi anche nel calendario (Google Calendar)", value=bool(c.get("calendario")), key=k + "cal")
@@ -318,9 +304,11 @@ def _avs_corpo(sez, etichetta):
         try:
             pulito = {x: y for x, y in nuovo.items() if y is not None}
             def _fn(dd, pulito=pulito):
+                core = ag_core()
+                for cat in avp_categorie(sez):                                   # i canali stanno nelle scelte per categoria (avvisi_pannello.py)
+                    if not isinstance((dd.get("avvisi_scelte") or {}).get(cat), list):
+                        core.imposta_canali(dd, cat, core.canali_cat(dd, cat))
                 dd.setdefault("avvisi_sezioni", {})[sez] = pulito
-                if sez == "casa" and "attivo" in pulito:                        # un solo interruttore: vale anche per «🏡 Avvisami anche di Casa» di Salute
-                    dd["avvisi_casa"] = bool(pulito["attivo"])
             salva_file(percorso_mio(), _fn, "Avvisi della sezione")
             st.session_state["avs_ok"] = "Salvato ✅"
         except Exception as e:

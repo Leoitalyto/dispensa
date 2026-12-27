@@ -365,7 +365,9 @@ def schermata_utilita():
     if "pulsante_info" in globals():                      # il pulsante Informazioni sta sempre in alto
         pulsante_info("utilita")
 
-    ut_gruppo("🔧", "Per far funzionare l'app", "Copie di sicurezza, cose eliminate, scambio dati, aspetto e telefono", "#1565c0")
+    ut_gruppo("🔧", "Per far funzionare l'app", "Avvisi, copie di sicurezza, cose eliminate, scambio dati, aspetto e telefono", "#1565c0")
+    with ut_riquadro("avvisi", "🔔", "Avvisi", "Quali messaggi ricevere, su Telegram, email o WhatsApp · da dove arrivano · consumi", "#c2185b"):
+        _ut_chiama("avp_blocco_utilita")
     with ut_riquadro("sicurezza", "🛟", "Sicurezza dei tuoi dati", "Copia di riserva, ripristino, spazio · cestino delle cose eliminate", "#2e7d32"):
         _ut_chiama("bk_blocco_utilita")
         _ut_chiama("cs_blocco_utilita")
