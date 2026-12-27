@@ -131,8 +131,8 @@ if "salva_file" in globals() and "_ag_salva_prima" not in globals():
             pass
         return r
 
-try:                                                                  # all'apertura, se sono passate 6 ore dall'ultimo invio (anche dopo un riavvio del server)
-    if st.session_state.get("sess") and _ag_ora.time() - _ag_memoria()["quando"] > AG_RIPETI_ORE * 3600 and not st.session_state.get("_ag_aperto"):
+try:                                                                  # all'apertura: se i messaggi sono uguali a quelli già mandati, a Google non parte niente
+    if st.session_state.get("sess") and not st.session_state.get("_ag_aperto"):
         st.session_state["_ag_aperto"] = True
         ag_pianifica()
 except Exception:
