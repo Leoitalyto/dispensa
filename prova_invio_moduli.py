@@ -1,8 +1,9 @@
 """Prova dell'invio immediato dei moduli di Lavoro (27/12/2026): appena il modulo è completo si apre l'invio (WhatsApp con il PDF allegato, email con il PDF allegato),
 e dal catalogo si riapre con «📤 Invia». Avvia da sola l'app con dati finti e una finta casella di posta: non parte niente di vero.
-Uso: python3 prova_invio_moduli.py (Python con i pacchetti di requirements.txt e playwright). Le schermate vanno in /tmp/prova_moduli."""
+Uso: python3 prova_invio_moduli.py [--senza-casella: l'app non ha una casella di posta sua] (Python con i pacchetti di requirements.txt e playwright). Le schermate vanno in /tmp/prova_moduli."""
 import base64, datetime, email, glob, io, json, os, shutil, socketserver, ssl, subprocess, sys, threading, time, urllib.request
 from email import policy
+from zoneinfo import ZoneInfo
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -11,6 +12,8 @@ from playwright.sync_api import sync_playwright
 
 QUI, BASE = os.path.dirname(os.path.abspath(__file__)), "/tmp/prova_moduli"
 PASSWORD, PORTA, PORTA_SMTP = "prova-segreta-123", 8597, 8465
+if "--senza-casella" in sys.argv:                          # le due prove si possono fare insieme
+    BASE, PORTA, PORTA_SMTP = BASE + "_2", 8596, 8466
 ok = tot = 0
 
 
@@ -111,9 +114,9 @@ try:
             pg.screenshot(path=f"{BASE}/{n}.png")
 
         def tocca(t):
-            bott(t).scroll_into_view_if_needed()
+            bott(t).evaluate("e=>e.scrollIntoView({block:'center'})")               # al centro: in cima lo coprirebbe il tasto Menu
             bott(t).click(force=True)
-            pg.wait_for_timeout(4000)
+            pg.wait_for_timeout(3000)
         pg.goto(f"http://localhost:{PORTA}/")
         pw = pg.locator("input[type=password]").first
         pw.fill(PASSWORD)
@@ -139,6 +142,11 @@ try:
         d = pg.evaluate("window.__condiviso") or {}
         v(d.get("nome", "").endswith(".pdf") and d.get("tipo") == "application/pdf" and d.get("inizio") == "%PDF", f"WhatsApp: «Condividi» riceve il PDF ({d.get('nome')})")
         v("Mario Prova" in d.get("testo", ""), "… con il messaggio già scritto")
+        testo("L'hai inviato davvero?").wait_for()
+        v(True, "al ritorno da WhatsApp l'app chiede se è stato inviato")
+        foto("1b_conferma")
+        tocca("No, non ancora")
+        v(not pg.get_by_text("L'hai inviato davvero?").count() and testo("mandalo subito").is_visible(), "«No, non ancora»: niente in archivio, si può riprovare")
         if "--senza-casella" in sys.argv:
             pg.evaluate("window.__condiviso=null")
             tocca("Manda il PDF per email")
@@ -181,8 +189,30 @@ try:
             foto("4_catalogo")
             tocca("📤 Invia con WhatsApp")
             v(testo("Invia il modulo").is_visible(), "dal catalogo l'invio si riapre con un tocco")
-            tocca("Fatto: l'ho mandato")
-            v(testo("inviato a il responsabile").is_visible() or pg.get_by_text("inviato a").count() >= 2, "«Fatto» lo segna come inviato")
+            tocca("L'ho già mandato")
+            pg.get_by_label("A chi", exact=True).first.fill("Fabio Prova")
+            pg.get_by_label("A chi", exact=True).first.press("Tab")
+            pg.wait_for_timeout(3000)
+            adesso = datetime.datetime.now(ZoneInfo("Europe/Rome"))
+            tocca("Sì, archivia")
+            testo("Archivio degli invii (2)").wait_for()
+            ar = pg.locator(".st-key-lm_archivio")
+            righe = ar.locator(".lm-card").all_inner_texts()
+            print(righe)
+            minuti = [(adesso - datetime.timedelta(minutes=i)).strftime("%d/%m/%Y alle %H:%M") for i in range(3)]
+            v(any(x in righe[0] for x in minuti) and "Fabio Prova" in righe[0] and "WhatsApp" in righe[0], "archivio: giorno e ora italiani, a chi e con cosa")
+            v("ufficio@prova.it" in righe[1] and "Email" in righe[1], "archivio: c'è anche l'email, archiviata da sola")
+            ar.scroll_into_view_if_needed()
+            foto("5_archivio")
+            ar.get_by_role("button", name="Apri la copia inviata").first.click(force=True)
+            ar.get_by_text("Scarica la copia inviata").first.wait_for()
+            v(True, "la copia inviata si apre e si scarica")
+            cest = pg.locator("[class*='st-key-lm_del_'] button").filter(visible=True).first
+            cest.evaluate("e=>e.scrollIntoView({block:'center'})")
+            cest.click(force=True)
+            pg.wait_for_timeout(4000)
+            tocca("Sì, elimina")
+            v(testo("Catalogo dei moduli (1)").is_visible() and testo("Archivio degli invii (2)").is_visible(), "modulo eliminato: il suo invio resta in archivio")
         v(not pg.locator("[data-testid=stException]").count(), "nessun errore in pagina")
         foto("fine")
         b.close()
