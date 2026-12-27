@@ -13,7 +13,12 @@ if sys.argv[1:] == ["dati"]:
     ieri = date.today() - timedelta(days=4)
     pc = {"id": "pcprova", "profilo": "p0", "titolo": "Cura di prova", "tipo": "🦷 Dentista", "stato": "In corso", "creato_il": ieri.isoformat(), "note": "",
           "struttura": {"nome": "Studio finto"}, "preventivo": {"numero": "1", "data": "", "totale": 7500.0, "righe": [], "note": ""},
-          "appuntamenti": [], "rate": [{"id": "r1", "scadenza": ieri.isoformat(), "importo": 625.0, "nota": "Rata 1 di 12"}], "pagamenti": [], "documenti": [], "diario": []}
+          "appuntamenti": [], "rate": [{"id": "r1", "scadenza": ieri.isoformat(), "importo": 625.0, "nota": "Rata 1 di 12"}], "pagamenti": [], "diario": [],
+          "documenti": [{"id": "docprova", "titolo": "IMG_20261123_153702.jpg", "categoria": "Preventivo", "data": "2026-11-23", "allegati": [{"id": "fileprova001", "nome": "IMG_20261123_153702.jpg", "mime": "image/jpeg"}]}]}
+    import base64, io
+    from PIL import Image
+    buf = io.BytesIO(); Image.new("RGB", (600, 800), "#3366cc").save(buf, "JPEG")
+    json.dump({"nome": "IMG_20261123_153702.jpg", "mime": "image/jpeg", "b64": base64.b64encode(buf.getvalue()).decode()}, open(f"{D}/documenti/admin/fileprova001.json", "w"))
     json.dump({"articoli": [], "farmacia": {"profili": [{"id": "p0", "nome": "L"}], "medicinali": [], "terapie": [], "visite": [], "prescrizioni": [], "vaccinazioni": [], "documenti": [],
                "percorsi": [pc]}, "casa": {"beni": [], "manutenzioni": [], "documenti": []}, "auto": {"veicoli": []}}, open(f"{D}/dispense/admin.json", "w"))
     sys.exit()
@@ -51,6 +56,15 @@ with sync_playwright() as p:
     v(salvato()["preventivo"].get("in_attesa") is True and salvato()["preventivo"]["totale"] == 7500.0, "attesa del preventivo scritto salvata")
     v("In attesa del preventivo scritto" in pg.inner_text("body"), "l'avviso di attesa si vede nella cartella")
     pg.locator(".pc-kpi").first.scroll_into_view_if_needed(); pg.screenshot(path="/tmp/prev_dopo.png")
+    # il foglio del preventivo si apre dalla scheda Preventivo
+    b0 = pg.locator("[class*='st-key-pc_pv_vedi_docprova'] button").first
+    v("📷 Vedi la foto" in b0.inner_text(), "pulsante «📷 Vedi la foto» nella scheda Preventivo")
+    tocca("pc_pv_vedi_docprova")
+    v(pg.locator("[class*='st-key-sp_dl_fileprova001'] button").count() > 0 and "Non trovo questo file" not in pg.inner_text("body"), "si apre la foto, con «Scarica»")
+    b0.scroll_into_view_if_needed(); pg.screenshot(path="/tmp/prev_foglio.png")
+    tocca("pc_pv_vedi_docprova")
+    v(pg.locator("[class*='st-key-sp_dl_fileprova001'] button").count() == 0, "«Chiudi la foto» la richiude")
+    vista("Documenti"); v("Preventivo del 23/11/2026" in pg.inner_text("body"), "in Documenti il titolo è leggibile")
     tocca("pc_chiudi", 6); tocca("pc_nuovo_", 6)
     pg.locator("[class*='st-key-pc_n_pt_'] input").first.fill("1000"); pg.keyboard.press("Tab"); time.sleep(4)
     pg.locator("[class*='st-key-pc_n_mod_'] label").filter(has_text="A rate").first.click(force=True); time.sleep(5)

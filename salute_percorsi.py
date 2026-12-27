@@ -1032,6 +1032,15 @@ def _pc_dialogo_rate(p, oggi_):
 
 
 # ---------------------------------------------------------------------------------------------------------------- documenti, preventivo, diario
+def pc_titolo_doc(x):
+    """Il titolo da leggere: se è solo il nome del file (es. «IMG_20261123_153702.jpg») diventa «Preventivo del 23/11/2026»."""
+    tit = str(x.get("titolo") or "").strip()
+    if tit and not _pc_re.fullmatch(r"(?i)(img|image|photo|foto|scan|pxl|dsc|dscn|screenshot|whatsapp image|wa)?([\W_\d]|wa|at)*\.(jpe?g|png|webp|heic|pdf)", tit):
+        return tit
+    cat = str(x.get("categoria") or "Documento")
+    return ("Documento" if cat == "Altro" else cat) + (f" del {pc_data_it(x.get('data'))}" if pc_d(x.get("data")) else "")
+
+
 def _pc_vista_documenti(p, persona, oggi_):
     docs = sorted(p.get("documenti") or [], key=lambda x: x.get("data") or "", reverse=True)
     with st.expander("➕ Aggiungi documenti", expanded=not docs):
@@ -1059,7 +1068,10 @@ def _pc_vista_documenti(p, persona, oggi_):
         _cl = x.get("classificazione") or {}
         _coll = ("<br><small>🔗 dai Documenti sanitari" + (": " + _pc_e(" · ".join(str(_cl[k]) for k in ("tipo", "specialita", "esame") if _cl.get(k))) if _cl else "")
                  + " — resta anche lì; «Togli» lo toglie solo da questo percorso</small>") if str(x.get("da") or "").startswith("docsan:") else ""
-        st.markdown(f"<div class='pc-riga'>📄 <b>{_pc_e(x.get('categoria'))}</b> · {_pc_e(x.get('titolo'))} · <small>{_pc_e(pc_data_it(x.get('data')))}</small>{_coll}</div>",
+        _tit = pc_titolo_doc(x)
+        _riga = (f"<b>{_pc_e(x.get('categoria'))}</b> · {_pc_e(_tit)} · <small>{_pc_e(pc_data_it(x.get('data')))}</small>" if _tit == str(x.get("titolo") or "").strip()
+                 else f"<b>{_pc_e(_tit)}</b>" + (f" · <small>{_pc_e(x['titolo'])}</small>" if x.get("titolo") else ""))
+        st.markdown(f"<div class='pc-riga'>📄 {_riga}{_coll}</div>",
                     unsafe_allow_html=True)
         c1, c2 = st.columns(2, gap="small")
         if c1.button("🙈 Chiudi" if x["id"] in vedi else "👁️ Vedi / scarica", key=f"pc_doc_v_{x['id']}", width="stretch"):
@@ -1089,6 +1101,20 @@ def _pc_vista_preventivo(p):
     if not (pv.get("righe") or pv.get("totale")):
         st.caption("Nessun preventivo inserito: aggiungilo con «✏️ Modifica dati» oppure caricalo in 📄 Documenti.")
     st.markdown(f"**Preventivo {_pc_e(pv.get('numero') or '')}** {('del ' + _pc_e(pc_data_it(pv.get('data')))) if pv.get('data') else ''}")
+    docs = sorted([x for x in p.get("documenti") or [] if x.get("categoria") == "Preventivo" and x.get("allegati")], key=lambda x: x.get("data") or "", reverse=True)
+    vedi = st.session_state.setdefault("pc_vedi", [])
+    for x in docs:                                                     # il foglio del preventivo si apre anche da qui (sta in 📄 Documenti)
+        aperto = x["id"] in vedi
+        pdf = "pdf" in str(x["allegati"][0].get("mime") or "")
+        cosa = ("il PDF" if pdf else "la foto") + ("" if len(docs) == 1 else f" · {pc_titolo_doc(x)}")
+        if st.button(f"🙈 Chiudi {cosa}" if aperto else f"{'📄' if pdf else '📷'} Vedi {cosa}", key=f"pc_pv_vedi_{x['id']}", type="primary", width="stretch"):
+            vedi.remove(x["id"]) if aperto else vedi.append(x["id"])
+            st.rerun()
+        if aperto:
+            for r in x["allegati"]:
+                _sp_mostra(r)
+    if not docs and (pv.get("righe") or pv.get("totale")):
+        st.caption("📎 Per vedere qui il foglio del preventivo, caricalo in 📄 Documenti scegliendo «Preventivo».")
     for r in pv.get("righe") or []:
         st.markdown(f"<div class='pc-riga'>{_pc_e(r.get('descrizione'))}{(' · dente ' + _pc_e(r['dente'])) if r.get('dente') else ''} · <b>{pc_euro(r.get('importo'))}</b></div>",
                     unsafe_allow_html=True)
