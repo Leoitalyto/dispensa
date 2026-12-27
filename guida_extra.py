@@ -132,10 +132,9 @@ Se manca qualcosa (il nome o le unità) compare **un avviso sopra i pulsanti** e
     _TXT_CAMP = """In ogni sezione, sotto i bottoni colorati, c'è **🔔 Avvisi di questa sezione**. Toccalo: si apre una finestra che dice **come sono impostati gli avvisi** e **cosa c'è in scadenza**.
 
 Da lì puoi cambiare:
-- **Ricevi gli avvisi di questa sezione**: l'interruttore li accende o li spegne.
+- **Su quali canali li vuoi**: tocca Telegram, email o WhatsApp per accenderli o spegnerli, avviso per avviso. Li trovi tutti insieme in **Utilità → Avvisi**.
 - **Quanti giorni prima avvisarmi**: scegli i giorni (0 = il giorno stesso). Se non tocchi niente restano quelli di sempre.
 - **Scelgo io l'ora**: spunta e scegli l'ora. Dopo aver scelto, premi **Invio** sulla tastiera per confermarla. Senza ora scelta gli avvisi arrivano al mattino.
-- **Dove ricevere gli avvisi**: «come le altre sezioni» oppure scegli tu tra **Telegram, Email, WhatsApp, SMS**. Togli la spunta a quelli che non vuoi.
 - **Calendario**: accendi «Vedi questi avvisi anche nel calendario» e premi **Scarica il calendario**. Apri il file: Android propone **Calendario Google**. Se cambi una data, scarica e apri di nuovo il file (gli appuntamenti si aggiornano, non si duplicano). Non è un collegamento automatico.
 - **Torna come prima** rimette tutto com'era.
 
@@ -143,7 +142,7 @@ Premi **💾 Salva** per tenere le scelte.
 
 **Prima di tutto** scrivi i tuoi recapiti (Telegram, email, WhatsApp, SMS) in **Salute → Scegli come ricevere gli avvisi**: senza recapito quel canale non parte.
 
-**Da sapere:** gli avvisi li manda un programma automatico. A volte arriva con qualche minuto di ritardo; se l'ora scelta passa senza che parta, il messaggio viene recuperato entro 3 ore, una sola volta. Il **suono** si sceglie solo in Dispensa (finestra «Prodotti da controllare»): sugli altri canali suona il telefono con la sua notifica."""
+**Da sapere:** gli avvisi li manda un programma automatico. Sotto ogni avviso vedi se arriva da **Google** (puntuale) o da **GitHub** (può arrivare con ore di ritardo). Il **suono** si sceglie solo in Dispensa (finestra «Prodotti da controllare»): sugli altri canali suona il telefono con la sua notifica."""
     for _sez in ("dispensa", "farmacia", "documenti", "casa", "auto"):
         a(_sez, "x_campanello", "🔔 Il campanellino degli avvisi di questa sezione", _TXT_CAMP,
           "campanello campanellino avvisi giorni ora canali telegram email whatsapp sms suono calendario google calendar")
@@ -283,7 +282,7 @@ Con **🔊 Voce: attiva** (o **🔇 Voce: spenta**) accendi o spegni la voce; co
 4. **Raccolta differenziata**: il calendario settimanale dei rifiuti, con i promemoria.
 5. **Ritiro ingombranti**: i servizi da chiamare per mobili e materassi.
 
-Se hai **più case**, tutto è **separato per ogni casa**: scegli la casa in alto. Quello che cancelli va nel **Cestino**. Gli avvisi arrivano sui canali scelti in Salute (Telegram, email, WhatsApp, SMS) con la casella «Avvisami anche di Casa» accesa.""",
+Se hai **più case**, tutto è **separato per ogni casa**: scegli la casa in alto. Quello che cancelli va nel **Cestino**. Gli avvisi arrivano sui canali scelti in Salute (Telegram, email, WhatsApp, SMS) e si accendono in **Utilità → Avvisi**.""",
       "amministrazione casa condominio amministratore spese rate contatti raccolta differenziata ingombranti", ("amministrazione", "casa"))
     a("casa", "c_spese_rate", "Spese condominiali, rate e pagamenti",
       """In **Amministrazione → Spese e scadenze** tocca **➕ Nuova spesa**.
@@ -413,7 +412,7 @@ Per i medicinali **di tutti i giorni** lascia **«Ogni giorno»**: leggo la tera
 
 1. Apri la tendina degli avvisi, scegli i canali (Telegram, email, WhatsApp…), compila i campi e tocca **Salva**.
 2. In fondo alla tendina tocca **«📨 Mandami un messaggio di prova»**. L'app manda un messaggio di prova su **tutti i canali che hai spuntato e salvato**.
-3. **Aspetta**: il messaggio parte al prossimo controllo automatico, di solito **entro 30 minuti** (di notte, al mattino). Vedi la scritta «⏳ Richiesta fatta».
+3. **Aspetta**: se Google è collegato il messaggio arriva **entro 5 minuti**; altrimenti parte al prossimo controllo di GitHub, entro qualche ora.
 4. Tocca **«🔄 Controlla se è arrivato»**. Per ogni canale vedi ✅ (inviato) oppure ❌ / ⚠️ con **cosa fare**: per esempio «tocca Avvia nel bot» (Telegram), «il numero non sembra giusto», «controlla la chiave» (WhatsApp), «avvisa l'amministratore» (se un servizio non è attivato).
 5. Se è tutto ✅ ma non vedi il messaggio: Telegram, controlla di aver toccato *Avvia*; email, guarda in **Spam** o **Promozioni**; WhatsApp, a volte arriva con qualche minuto di ritardo.
 

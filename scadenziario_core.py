@@ -37,10 +37,10 @@ SZ_SEZIONI = {"dispensa": "Dispensa", "salute": "Salute", "documenti": "I miei d
               "utilita": "Utilità", "chat": "Chat", "scadenziario": "Scadenziario"}
 SZ_PRIORITA = ["Alta", "Media", "Bassa"]
 SZ_STATI = ["Da fare", "In scadenza", "Scaduta", "Completata", "Posticipata", "Annullata"]
-SZ_PRESET = [(43200, "30 giorni prima"), (21600, "15 giorni prima"), (10080, "7 giorni prima"), (4320, "3 giorni prima"), (1440, "1 giorno prima"),
-             (60, "1 ora prima"), (0, "All'ora stabilita")]
+SZ_PRESET = [(43200, "30 giorni prima"), (21600, "15 giorni prima"), (17280, "12 giorni prima"), (10080, "7 giorni prima"), (4320, "3 giorni prima"), (1440, "1 giorno prima"),
+             (240, "4 ore prima"), (60, "1 ora prima"), (0, "All'ora stabilita")]
 SZ_AVVISI_BASE = {"attivi": True, "anticipi": [10080, 1440, 0], "ripeti": False, "silenzio_fino": "", "rinvio_al": "", "suono": "", "vibrazione": True}
-SZ_AVVISI_CATEGORIA = {"pagamenti": [10080, 4320, 1440, 0], "visite": [1440, 60], "salute": [10080, 1440, 0], "dispensa": [4320, 0], "famiglia": [10080, 1440, 0],
+SZ_AVVISI_CATEGORIA = {"pagamenti": [10080, 4320, 1440, 0], "visite": [17280, 10080, 1440, 240], "salute": [10080, 1440, 0], "dispensa": [4320, 0], "famiglia": [10080, 1440, 0],
                        "documenti": [43200, 10080, 1440], "assicurazioni": [43200, 10080, 1440], "auto": [43200, 10080, 1440]}
 SZ_RICORRENZE = {"": "Non si ripete", "giorno": "Ogni giorno", "settimana": "Ogni settimana", "mese": "Ogni mese", "anno": "Ogni anno", "giorni": "Ogni … giorni",
                  "settimane": "Ogni … settimane", "mesi": "Ogni … mesi"}
