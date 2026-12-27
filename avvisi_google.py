@@ -159,6 +159,21 @@ def ag_errore(r):
     return _AG_ERRORI.get(e, f"Google non risponde bene ({e}). Riprova fra qualche minuto.")
 
 
+def _ag_copia_html(testo):
+    """Pulsante grande «Copia il programma» (27/12/2026: sul telefono l'icona piccola di Streamlit finiva sotto «Menu»). Scrive «Copiato» solo se la copia è riuscita."""
+    import json as _j
+    return """<meta charset='utf-8'><style>body{margin:0;background:transparent}button{width:100%;height:62px;border:2px solid #7dffb0;border-radius:31px;
+background:linear-gradient(135deg,#0b7a3b,#17c964);color:#fff;font:800 19px 'Source Sans Pro',system-ui,sans-serif;box-shadow:0 0 12px rgba(23,201,100,.6)}
+button.no{background:#a52727;border-color:#ffb0b0;font-size:15px}textarea{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px}</style>
+<button id='b'>📋 Copia il programma</button><textarea id='t' readonly></textarea><script>
+var p=__P__,b=document.getElementById('b'),t=document.getElementById('t');
+function si(){b.className='';b.textContent='✅ Copiato! Ora apri Google';setTimeout(function(){b.textContent='📋 Copia di nuovo'},8000)}
+function vecchio(){var ok=false;t.value=p;t.focus();t.select();t.setSelectionRange(0,p.length);try{ok=document.execCommand('copy')}catch(e){}t.value='';b.focus();return ok}
+b.onclick=function(){if(vecchio())return si();var no=function(){b.className='no';b.textContent='Copia non riuscita: apri «Guarda il programma»'};
+try{navigator.clipboard.writeText(p).then(si,no)}catch(e){no()}};
+</script>""".replace("__P__", _j.dumps(testo).replace("<", "\\u003c"))
+
+
 def ag_pannello(d):
     """Solo per il capo famiglia: collega Google, mostra se funziona, manda una prova."""
     if not ("fam_e_capo" in globals() and fam_e_capo()) or st.session_state.get("percorso") != AG_FILE:
@@ -173,9 +188,15 @@ def ag_pannello(d):
             (st.success if msg[0] else st.error)(msg[1])
         if not cfg.get("url"):
             st.caption("Google manda all'ora giusta **dosi, «Dose non registrata», visite, raccolta differenziata e prodotti**. È gratis e non dipende da GitHub. Si collega una volta sola.")
-            with st.expander("📄 Il programma da copiare in Google"):
-                with open(os.path.join(_cartella, "avvisi_google.gs"), encoding="utf-8") as f:
-                    st.code(f.read(), language="javascript")
+            with open(os.path.join(_cartella, "avvisi_google.gs"), encoding="utf-8") as f:
+                programma = f.read()
+            st.markdown("**1.** Copia il programma")
+            st.iframe(_ag_copia_html(programma), height=76)
+            st.markdown("**2.** Apri Google e incollalo al posto delle righe che trovi")
+            st.link_button("🌐 Apri Google", "https://script.google.com/home/projects/create", width="stretch")
+            st.markdown("**3.** Pubblicalo in Google e copia l'indirizzo che ti dà")
+            with st.expander("📄 Guarda il programma"):
+                st.code(programma, language="javascript", height=260)
             url = st.text_input("Incolla qui l'indirizzo che ti ha dato Google (finisce con /exec)", key="ag_url", placeholder="https://script.google.com/macros/s/…/exec").strip()
             token = inv_segreto("TELEGRAM_TOKEN") if "inv_segreto" in globals() else ""
             if not token:
