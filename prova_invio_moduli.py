@@ -138,10 +138,10 @@ try:
         v(testo("mandalo subito").bounding_box()["y"] < 200, "modulo completo: l'invio si apre da solo e si vede in cima alla pagina")
         v(bott("Manda il PDF").is_visible(), "c'è il pulsante per WhatsApp")
         pg.wait_for_timeout(3000)
-        tocca("Manda il PDF a")
+        tocca("Manda il PDF")
         d = pg.evaluate("window.__condiviso") or {}
         v(d.get("nome", "").endswith(".pdf") and d.get("tipo") == "application/pdf" and d.get("inizio") == "%PDF", f"WhatsApp: «Condividi» riceve il PDF ({d.get('nome')})")
-        v("Mario Prova" in d.get("testo", ""), "… con il messaggio già scritto")
+        v("Mario Prova" in d.get("testo", "") and d["testo"].startswith("Ciao, "), "… con il messaggio già scritto")
         testo("L'hai inviato davvero?").wait_for()
         v(True, "al ritorno da WhatsApp l'app chiede se è stato inviato")
         foto("1b_conferma")

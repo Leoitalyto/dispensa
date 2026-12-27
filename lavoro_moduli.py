@@ -143,7 +143,7 @@ def lm_archivio(m):
     """Tutti gli invii fatti, dal più recente: [(modulo, invio)]. Ci sono anche quelli dei moduli eliminati dopo l'invio (m["archivio_invii"])."""
     tutti = [(r, x) for r in m.get("compilati") or [] for x in r.get("invii") or []]
     tutti += [(a.get("modulo") or {}, a.get("invio") or {}) for a in m.get("archivio_invii") or []]
-    return sorted(tutti, key=lambda rx: str(rx[1].get("il") or ""), reverse=True)
+    return sorted(tutti, key=lambda rx: (str(rx[1].get("il") or "")[:16], str(rx[1].get("registrato") or "")), reverse=True)
 
 
 def lm_data(s):
@@ -975,16 +975,17 @@ def _lm_invio(rec, m, pdf):
     rn = resp.get("nome") or "il responsabile"
     nome_pdf = lm_nome_file(rec)
     jpg = lm_immagine(pdf, dpi=150, fmt="jpg")
-    msg = lm_messaggio(rec, rn)
+    msg = lm_messaggio(rec, resp.get("nome") or "")
+    a_lui = f" a {resp['nome'].split()[0]}" if (resp.get("nome") or "").strip() else ""      # senza nome salvato: solo «Manda il PDF»
     chiave = "lm_" + rec["id"]
     _lm_conferma(rec, pdf, resp.get("nome") or "")
     with st.container(key=f"lm_fabio_{rec['id']}"):
-        st.markdown(f"**💬 Manda a {sc_esc(rn)} su WhatsApp** · consigliato")
+        st.markdown((f"**💬 Manda a {sc_esc(rn)} su WhatsApp**" if a_lui else "**💬 Mandalo su WhatsApp**") + " · consigliato")
         inv_registra_condivisione(chiave, lm_titolo(rec), msg, [(nome_pdf, "application/pdf", pdf)])
         with st.container(key=f"invio_fatto_{chiave}"):                           # nascosto: lo preme la pagina quando «Condividi» è andato a buon fine
             st.button("fatto", key=f"lm_cond_{rec['id']}", on_click=_lm_chiedi, args=(rec["id"], "WhatsApp"))
         with st.container(key=f"invio_share_{chiave}"):
-            st.button(f"📤 Manda il PDF a {rn.split()[0] if rn else 'lui'}", key=f"lm_share_{rec['id']}", type="primary", width="stretch")
+            st.button(f"📤 Manda il PDF{a_lui}", key=f"lm_share_{rec['id']}", type="primary", width="stretch")
         st.markdown("<div class='inv-diag' style='font-size:.82rem;margin:2px 0 6px'></div>", unsafe_allow_html=True)
         st.caption(f"Si apre «Condividi» con il PDF già allegato: tocca **WhatsApp** e poi **{rn}** (di solito è tra i primi in alto).")
         if resp.get("cell"):
