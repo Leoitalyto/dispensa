@@ -2059,8 +2059,6 @@ def _fa_blocco_avvisi():
         attivi.append(f"✉️ Email {html.escape(mail)}")
     if "sms" in canali and sms:
         attivi.append(f"💬 SMS {html.escape(sms)}")
-    if attivi and d.get("avvisi_dosi") and ("telegram" in canali or "email" in canali):
-        attivi.append("⏰ Promemoria delle assunzioni attivi")
     stile = ("background:rgba(255,255,255,.78);border-radius:16px;padding:8px 14px;margin:6px 0;color:#1b2b2b;"
              "font-weight:700")
     if attivi:
@@ -2073,15 +2071,12 @@ def _fa_blocco_avvisi():
             av_stato_breve(d)                                           # «📨 Prova richiesta alle 22:39: in attesa» visibile anche a tendina chiusa
         except Exception:
             pass
-    if "ag_pannello" in globals():
-        try:
-            ag_pannello(d)                                              # ⏰ avvisi a ora precisa con Google (avvisi_google.py), solo per il capo famiglia
-        except Exception as _e_ag:
-            st.caption(f"(gli avvisi con Google non sono disponibili adesso: {type(_e_ag).__name__})")
+    if "avp_bottone" in globals():
+        avp_bottone("salute")                                           # quali avvisi, su quale canale: il pannello di Utilità (avvisi_pannello.py)
     with st.expander("🔔 Scegli come ricevere gli avvisi", _aperta=bool(st.session_state.get("av_aperta"))):
         st.caption("Puoi attivare più canali insieme: gli avvisi arrivano su tutti quelli che spunti.")
         _fa_guida_avvisi()
-        fam_m = fam_r = fd_s = fd_e = None
+        fd_e = None
         with st.form("fa_form_avvisi"):
             c_tg = st.checkbox("📱 Telegram (gratuito)", value="telegram" in canali)
             v_tg = st.text_input("Chat ID di Telegram (solo numeri)", value=chat, placeholder="es. 123456789")
@@ -2091,20 +2086,11 @@ def _fa_blocco_avvisi():
             v_sm = st.text_input("Numero di cellulare", value=sms, placeholder="es. 333 1234567")
             privacy = st.checkbox("Nei messaggi non scrivere i nomi dei medicinali (solo quanti sono)",
                                   value=bool(d.get("telegram_privacy")))
-            dosi = st.checkbox("⏰ Avvisami anche all'ora delle assunzioni programmate (solo Telegram ed email)",
-                               value=bool(d.get("avvisi_dosi")))
-            if "fam_e_capo" in globals() and fam_e_capo():                       # solo il capo famiglia
-                fam_m = st.checkbox("👨‍👩‍👧 Ogni mattina mandami il riepilogo di tutta la famiglia (solo Telegram ed email)",
-                                    value=bool(d.get("avvisi_famiglia")))
-                fam_r = st.checkbox("🔔 Avvisami se una persona della famiglia non registra una dose entro 90 minuti (esclusi i tuoi)",
-                                    value=bool(d.get("avvisi_famiglia_ritardi")))
             if "fd_ruolo" in globals() and fd_ruolo():                                  # chi fa parte della dispensa di famiglia
-                fd_s = st.checkbox("🏠 Avvisami anche delle scadenze della dispensa di famiglia",
-                                   value=bool(d.get("avvisi_famiglia_dispensa")))
-                fd_e = st.checkbox("📉 …e dei prodotti in esaurimento (ne resta una sola unità; ogni lunedì)",
+                fd_e = st.checkbox("📉 Negli avvisi della dispensa di famiglia metti anche i prodotti in esaurimento (ne resta una sola unità; ogni lunedì)",
                                    value=bool(d.get("avvisi_famiglia_esaurimento")))
             ok = st.form_submit_button("Salva")
-        st.caption("Gli avvisi arrivano quando mancano 60, 30, 14, 7 giorni, 1 giorno e il giorno stesso, e ogni lunedì per ciò che è già scaduto. "
+        st.caption("Qui scrivi i tuoi recapiti. **Quali avvisi ricevere e su quale canale** lo scegli col pulsante qui sopra, o in Utilità → Avvisi. "
                    "Qui sotto trovi la spiegazione completa, in parole semplici.")
         with st.expander("ℹ️ Come funzionano gli avvisi, in breve"):
             st.markdown(_TESTO_COME_FUNZIONANO_AVVISI.replace("{ADMIN}", nome_admin() if "nome_admin" in globals() else "chi gestisce l'app"))
@@ -2132,12 +2118,15 @@ def _fa_blocco_avvisi():
         scelti = [n for n, c in (("telegram", c_tg), ("email", c_ml), ("sms", c_sm)) if c]
         try:
             nuovi = {"avvisi_canali": scelti, "telegram_chat_id": v_tg, "avviso_email": v_ml, "avviso_sms": v_sm,
-                     "telegram_privacy": bool(privacy), "avvisi_dosi": bool(dosi)}
-            if fam_m is not None:                                                # le due scelte del capo famiglia
-                nuovi.update({"avvisi_famiglia": bool(fam_m), "avvisi_famiglia_ritardi": bool(fam_r)})
-            if fd_s is not None:                                                 # le due scelte di chi fa parte della dispensa di famiglia
-                nuovi.update({"avvisi_famiglia_dispensa": bool(fd_s), "avvisi_famiglia_esaurimento": bool(fd_e)})
-            salva(lambda d: d.update(nuovi), "Avvisi")
+                     "telegram_privacy": bool(privacy)}
+            if fd_e is not None:
+                nuovi["avvisi_famiglia_esaurimento"] = bool(fd_e)
+
+            def _fn_avvisi(dd):
+                prima = dd.get("avvisi_canali") or []
+                dd.update(nuovi)
+                ag_core().togli_canali(dd, [c for c in prima if c not in scelti])
+            salva(_fn_avvisi, "Avvisi")
         except Exception as e:
             st.error(f"Non sono riuscito a salvare: {e}")
             return
@@ -4365,22 +4354,23 @@ _VERSIONE_FOTO_DOC = 1
 
 
 _TESTO_COME_FUNZIONANO_AVVISI = """**Quando arrivano**
-- **Prodotti e medicinali in scadenza:** quando mancano 60, 30, 14, 7 giorni, 1 giorno e il giorno stesso; poi **ogni lunedì** finché sono scaduti.
+- **Prodotti in scadenza:** quando mancano 30, 14 e 7 giorni; **medicinali:** quando mancano 60, 30, 14, 7 giorni, 1 giorno e il giorno stesso; poi **ogni lunedì** finché sono scaduti.
 - **Ricette (prescrizioni):** a 14, 7, 3 e 1 giorno e il giorno stesso.
-- **Assunzioni programmate** (se spunti «⏰ Avvisami anche all'ora delle assunzioni»): l'avviso arriva nella mezz'ora che contiene l'orario. Per esempio quello delle 8:15 arriva tra le 8:00 e le 8:30, e non arriva se hai già toccato «✔ Ho preso la medicina». **È un aiuto in più, non un allarme preciso.** Solo su Telegram ed email.
-- **Casa** (se spunti «🏡 Avvisami anche di Casa»): bollette e fatture da pagare, garanzie e manutenzioni.
+- **Dosi dei medicinali:** all'ora di ogni dose, se non l'hai già segnata come presa. **È un aiuto in più, non un allarme garantito.**
+- **Visite mediche:** 12, 7 e 1 giorno prima, e 4 ore prima.
+- **Quali avvisi ricevere:** si scelgono uno per uno, canale per canale, in **Utilità → Avvisi** (o col pulsante «🔔 Scegli quali avvisi ricevere»). Dentro l'app si vedono sempre.
 
 **Su quali canali**
-- Puoi **accendere più canali insieme**: l'avviso arriva su tutti quelli che spunti.
+- Puoi **usare più canali insieme**, anche diversi per ogni avviso.
 - **Telegram, email e WhatsApp sono gratuiti.** Gli **SMS sono a pagamento** (un costo per messaggio) e potrebbero non essere attivi: chiedi a {ADMIN}.
 - Trovi i passi per ogni canale nelle schede qui sopra («Come attivo Telegram», «…l'email», «…WhatsApp»).
 
 **La tua privacy**
 - Se spunti «Nei messaggi non scrivere i nomi dei medicinali», nel messaggio compare solo **quanti** sono. Gli SMS non riportano **mai** i nomi dei medicinali.
-- Gli avvisi partono da un programma automatico, una volta al giorno (e ogni mezz'ora per le assunzioni): **non servono né la tua password né altre impostazioni**.
+- Gli avvisi partono da due programmi automatici, Google e GitHub: **non servono né la tua password né altre impostazioni**.
 
 **Per controllare subito che funzioni**
-- In fondo alla tendina degli avvisi tocca **«📨 Mandami un messaggio di prova»**: l'app manda un messaggio su **tutti i canali che hai spuntato e salvato**. Parte al prossimo controllo automatico (di solito entro 30 minuti; di notte, al mattino). Poi tocca **«🔄 Controlla se è arrivato»**: vedi ✅ o ❌ per ogni canale, con cosa fare se qualcosa non va.
+- In fondo alla tendina degli avvisi tocca **«📨 Mandami un messaggio di prova»**: l'app manda un messaggio su **tutti i canali che hai spuntato e salvato**. Se Google è collegato arriva entro 5 minuti, altrimenti al prossimo controllo di GitHub (entro qualche ora). In quel caso tocca poi **«🔄 Controlla se è arrivato»**: vedi ✅ o ❌ per ogni canale, con cosa fare se qualcosa non va.
 
 **Famiglia**
 - Chi fa parte della **dispensa di famiglia** può ricevere anche gli avvisi dei prodotti comuni (e, ogni lunedì, quelli in esaurimento). **Ognuno sceglie sui propri canali.**
@@ -4388,7 +4378,7 @@ _TESTO_COME_FUNZIONANO_AVVISI = """**Quando arrivano**
 
 **Se non arriva niente**
 1. Controlla di aver toccato **Salva** e che il canale sia **spuntato** e il campo compilato.
-2. Fai la **prova**: tocca **«📨 Mandami un messaggio di prova»** e dopo circa mezz'ora **«🔄 Controlla se è arrivato»**: ti dice su quale canale c'è il problema. Gli avvisi veri partono al controllo automatico (di solito la mattina dopo), non nel momento in cui salvi.
+2. Fai la **prova**: tocca **«📨 Mandami un messaggio di prova»** e guarda su quali canali arriva. Gli avvisi veri partono al loro orario, non nel momento in cui salvi.
 3. Per **Telegram**: hai toccato *Avvia* nel bot? Per l'**email**: guarda anche in Spam o Promozioni. Per **WhatsApp**: a volte il messaggio arriva con qualche minuto di ritardo.
 4. Se dopo un giorno non è arrivato nulla, **dillo a {ADMIN}**: potrebbe mancare l'attivazione del canale."""
 

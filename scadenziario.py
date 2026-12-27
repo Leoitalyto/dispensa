@@ -460,7 +460,7 @@ def _sz_modulo(sz, pid):
 def _sz_impostazioni(sz, voci, adesso):
     imp = dict(sz.get("impostazioni") or {})
     with st.expander("⚙️ Avvisi e suoni"):
-        st.caption("Gli avvisi dello Scadenziario si vedono e suonano **nell'app aperta**. Ad app chiusa arrivano solo le **visite mediche** (un giorno e un'ora prima) sui canali che hai scelto in Salute; "
+        st.caption("Gli avvisi dello Scadenziario si vedono e suonano **nell'app aperta**. Ad app chiusa arrivano solo le **visite mediche** (12, 7 e 1 giorno prima, e 4 ore prima) sui canali che hai scelto in Salute; "
                    "bollette, auto, documenti e compleanni hanno già il loro avviso. "
                    "Il **suono qui sotto** è quello che senti **nell'app aperta**. Per avere la **sveglia del telefono** con suono e vibrazione anche senza internet, usa "
                    "**📅 Metti nel calendario del telefono** qui sotto.")
@@ -752,8 +752,8 @@ Le attività scadute restano **rosse** finché non fai qualcosa.""",
 Scrivi **titolo**, (se vuoi) **descrizione**, **data**, **ora**, **categoria** (anche una tua), **priorità**, **importo**, una **foto o documento**, se **si ripete** (ogni giorno, settimana, mese, anno o ogni N giorni/settimane/mesi) e gli **avvisi**. Poi **💾 Salva**.""",
          "scadenza personale nuova telefonare pacco commissione ricorrenza ripete categoria importo foto"),
         ("🔔 Avvisi e suoni",
-         """Per ogni attività scegli **quando avvisarti**: 30, 15, 7, 3, 1 giorno prima, 1 ora prima, all'ora stabilita, oppure un tempo tuo (minuti, ore, giorni). Puoi farlo **ripetere ogni giorno finché non confermi**, o metterlo **in pausa** fino a una data.
-Questi avvisi si vedono **nell'app aperta**. Ad app chiusa arrivano solo le **visite mediche**, un giorno e un'ora prima, su Telegram, email o WhatsApp. Ogni categoria ha i suoi avvisi di base (in **⚙️ Avvisi e suoni**).
+         """Per ogni attività scegli **quando avvisarti**: 30, 15, 12, 7, 3, 1 giorno prima, 4 ore o 1 ora prima, all'ora stabilita, oppure un tempo tuo (minuti, ore, giorni). Puoi farlo **ripetere ogni giorno finché non confermi**, o metterlo **in pausa** fino a una data.
+Questi avvisi si vedono **nell'app aperta**. Ad app chiusa arrivano solo le **visite mediche**, 12, 7 e 1 giorno prima e 4 ore prima, su Telegram, email o WhatsApp. Ogni categoria ha i suoi avvisi di base (in **⚙️ Avvisi e suoni**).
 **Suoni**: scegli il suono (anche diverso per categoria o un **tuo file**) e tocca **▶ Ascolta**. Il suono e la vibrazione si sentono **con l'app aperta**; per avere la **sveglia del telefono** anche ad app chiusa e senza internet usa **📅 Metti nel calendario del telefono**.""",
          "avvisi notifiche anticipo giorni ore minuti suono vibrazione ascolta calendario telefono sveglia riepilogo mattina settimanale pausa ripeti"),
         ("🔎 Cerca e filtra",
