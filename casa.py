@@ -550,6 +550,41 @@ def ca_importo_fmt(valore):
     return s.replace(",", "§").replace(".", ",").replace("§", ".")
 
 
+CA_CAMPI_IMPORTO = ("importo", "netto", "lordo", "trattenute", "cu_reddito", "cu_ritenute", "cu_add_reg", "cu_add_com")
+
+
+def ca_num(valore):
+    """Il numero scritto in un importo, comunque sia scritto: «1.234,56», «1234,56 €», «€ 87.35», 1234.56… None se non è un numero (non dà mai errore)."""
+    if isinstance(valore, (int, float)):
+        return float(valore) if valore == valore else None
+    x = re.sub(r"€|eur[o]?|\s", "", str(valore or ""), flags=re.I)
+    if not re.fullmatch(r"[-+]?\d[\d.,]*", x):
+        return None
+    if "," in x and "." in x:                                              # l'ultimo dei due segni è quello dei decimali
+        x = x.replace(".", "").replace(",", ".") if x.rfind(",") > x.rfind(".") else x.replace(",", "")
+    elif "," in x:
+        x = x.replace(",", ".")
+    elif re.fullmatch(r"[-+]?[1-9]\d{0,2}(\.\d{3})+", x):                  # «1.450» = millequattrocentocinquanta
+        x = x.replace(".", "")
+    try:
+        return float(x)
+    except ValueError:
+        return None
+
+
+def ca_importi_sani(docs):
+    """Gli importi scritti all'italiana (per esempio dalla lettura con l'IA: «1.234,56 €») diventano «1234.56», come li vuole il resto dell'app. Quello che non è un numero resta com'è."""
+    for d in docs or []:
+        if not isinstance(d, dict):
+            continue
+        for k in CA_CAMPI_IMPORTO:
+            v = d.get(k)
+            if isinstance(v, str) and v.strip() and not re.fullmatch(r"-?\d+(\.\d{1,2})?", v):
+                n = ca_num(v)
+                if n is not None:
+                    d[k] = f"{n:.2f}"
+
+
 def ca_leggi_ente(testo, testo_p1="", nome_file=""):
     """(ente, affidabilità, fonte): chi ha emesso il documento."""
     p1 = _ca_norm(" " + (testo_p1 or (testo or "")[:3500]) + " ")
@@ -2005,6 +2040,7 @@ def _ca_dati():
     c = dict(d.get("casa") or {})
     for k in ("beni", "documenti", "manutenzioni"):
         c.setdefault(k, [])
+    ca_importi_sani(c["documenti"])                                       # carica_dati dà una copia: qui si sistema solo quello che si vede
     return c
 
 
@@ -2020,6 +2056,7 @@ def _ca_salva(fn, messaggio):
             c.setdefault(k, [])
         prima = {k: {id(x) for x in c.get(k, [])} for k in _CA_LISTE_CASA}
         fn(c)
+        ca_importi_sani(c.get("documenti"))
         if sel:                                                                  # con una seconda casa scelta, le voci nuove stanno in quella casa
             lavoro = globals().get("_CA_TIPI_LAVORO", ())
             for k in _CA_LISTE_CASA:
@@ -2596,7 +2633,7 @@ def _ca_riga_documento(d, beni_nomi, pre="", docs=None):
             righe.append("trattenute € " + ca_importo_fmt(d["trattenute"]))
         if d.get("mensilita") and d["mensilita"] != "Mensile":
             righe.append("⭐ " + _ca_testo(d["mensilita"]))
-        extra = sum(float(v_.get("importo") or 0) for v_ in (d.get("voci") or []) if isinstance(v_, dict))
+        extra = sum(ca_num(v_.get("importo")) or 0 for v_ in (d.get("voci") or []) if isinstance(v_, dict))
         if d.get("voci"):
             righe.append(f"➕ voci aggiunte: {', '.join(_ca_testo(v_.get('descrizione')) for v_ in d['voci'] if isinstance(v_, dict))} (€ {ca_importo_fmt(round(extra, 2))})")
     if d.get("importo"):
@@ -3658,7 +3695,7 @@ def _ca_sezione_buste(enti, docs, nomi):
         per_anno.setdefault(chiave(d)[0][:4] or "senza data", []).append(d)
     for anno in sorted(per_anno, reverse=True):
         lista = sorted(per_anno[anno], key=chiave)
-        tot = sum(float(x.get("netto") or 0) + sum(float((v_ or {}).get("importo") or 0) for v_ in (x.get("voci") or [])) for x in lista)
+        tot = sum((ca_num(x.get("netto")) or 0) + sum(ca_num((v_ or {}).get("importo")) or 0 for v_ in (x.get("voci") or [])) for x in lista)
         with st.expander(f"📅 {anno} · {len(lista)} buste" + (f" · netto € {ca_importo_fmt(round(tot, 2))}" if tot else ""), expanded=(anno == max(per_anno))):
             for d in lista:
                 _ca_riga_documento(d, nomi, "bp", docs)

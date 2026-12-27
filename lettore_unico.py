@@ -348,6 +348,10 @@ def lu_cambi(sez, x, letto):
         prima = _lu_valore(x, k).strip()
         if k in (x.get("lu_corretti") or []):                           # corretto a mano dopo una lettura: non si tocca
             continue
+        if sez in ("casa", "lavoro") and k in CA_CAMPI_IMPORTO:          # gli importi si confrontano come numeri: «1.234,56 €» = 1234.56
+            n = ca_num(v)
+            if n is None or n == ca_num(prima):
+                continue
         if prima.lower().replace(",", ".") != v.lower().replace(",", "."):
             out[k] = [prima, v]
     return out
@@ -986,6 +990,8 @@ def _lu_salva_conferma(sez, scelti, tutti_ids, correzioni=None):
                         x["campi"][k] = b
                     else:
                         x[k] = b
+                if sez in ("casa", "lavoro"):
+                    ca_importi_sani([x])                                  # l'IA scrive «1.234,56 €»: si salva 1234.56, sennò i conti si rompono
                 x["lettura_lu"] = {k: v for k, v in pr.items() if k != "cambi"} | {"il": ora, "applicata": True}
             else:
                 x["lettura_lu"] = {k: v for k, v in pr.items() if k != "cambi"} | {"il": ora, "rifiutata": True}
