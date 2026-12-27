@@ -121,6 +121,31 @@ def _lm_fmt(dd):
     return dd.strftime("%d/%m/%Y") if dd else ""
 
 
+def lm_adesso():
+    """Giorno e ora ITALIANI (il server sta sull'ora di Greenwich: con datetime.now() gli invii risultavano una o due ore prima)."""
+    from zoneinfo import ZoneInfo
+    return _lm_dt.datetime.now(ZoneInfo("Europe/Rome")).replace(tzinfo=None, microsecond=0)
+
+
+def lm_quando(invio):
+    """«27/12/2026 alle 16:20» di un invio. Quelli segnati prima del 27/12/2026 (senza «fuso») erano salvati con l'ora di Greenwich: si riportano all'ora italiana."""
+    from zoneinfo import ZoneInfo
+    try:
+        d_ = _lm_dt.datetime.fromisoformat(str(invio.get("il")))
+    except Exception:
+        return ""
+    if invio.get("fuso") != "it":
+        d_ = d_.replace(tzinfo=_lm_dt.timezone.utc).astimezone(ZoneInfo("Europe/Rome"))
+    return d_.strftime("%d/%m/%Y alle %H:%M")
+
+
+def lm_archivio(m):
+    """Tutti gli invii fatti, dal più recente: [(modulo, invio)]. Ci sono anche quelli dei moduli eliminati dopo l'invio (m["archivio_invii"])."""
+    tutti = [(r, x) for r in m.get("compilati") or [] for x in r.get("invii") or []]
+    tutti += [(a.get("modulo") or {}, a.get("invio") or {}) for a in m.get("archivio_invii") or []]
+    return sorted(tutti, key=lambda rx: (str(rx[1].get("il") or "")[:16], str(rx[1].get("registrato") or "")), reverse=True)
+
+
 def lm_data(s):
     try:
         return _lm_dt.date.fromisoformat(str(s)[:10])
@@ -394,9 +419,9 @@ def lm_stato(rec):
     if not invii:
         return "da_inviare", "⏳ da inviare"
     ult = invii[-1]
-    if str(rec.get("aggiornato_il") or "") > str(ult.get("il") or ""):
-        return "da_rimandare", f"✏️ modificato dopo l'invio del {_lm_fmt(lm_data(ult.get('il')))}: da rimandare"
-    return "inviato", f"📤 inviato a {ult.get('a') or '—'} il {_lm_fmt(lm_data(ult.get('il')))}" + (f" ({len(invii)} invii)" if len(invii) > 1 else "")
+    if str(rec.get("aggiornato_il") or "") > str(ult.get("registrato") or ult.get("il") or ""):
+        return "da_rimandare", f"✏️ modificato dopo l'invio del {lm_quando(ult)}: da rimandare"
+    return "inviato", f"📤 inviato a {ult.get('a') or '—'} il {lm_quando(ult)}" + (f" ({len(invii)} invii)" if len(invii) > 1 else "")
 
 
 def lm_filtra(compilati, tipo="tutti", stato="tutti", anno=None, cerca=""):
@@ -448,6 +473,9 @@ _LM_CSS = """<style>
 .lm-card b{font-size:1rem}.lm-card .lm-s{font-size:.85rem;opacity:.85;margin-top:2px}
 .lm-firma{background:#fff;border-radius:12px;padding:8px;text-align:center}.lm-firma img{max-width:100%;max-height:110px}
 div[class*='st-key-lm_fabio']{border:2px solid #25D366 !important;border-radius:16px !important;background:rgba(37,211,102,.08) !important;padding:10px 12px !important}
+div[class*='st-key-invio_fatto_lm_']{display:none !important}
+.st-key-lm_conferma_box{border:2px solid #f5a623 !important;background:rgba(245,166,35,.10) !important}
+div[class*='st-key-lm_email_box']{border:2px solid #4aa3ff !important;border-radius:16px !important;background:rgba(74,163,255,.08) !important;padding:10px 12px !important}
 </style>"""
 
 
@@ -457,6 +485,7 @@ def _lm_dati(c):
     m.setdefault("impostazioni", {})
     m.setdefault("compilati", [])
     m.setdefault("memoria", {})
+    m.setdefault("archivio_invii", [])
     return m
 
 
@@ -466,6 +495,7 @@ def _lm_salva(fn, msg):
         m.setdefault("impostazioni", {})
         m.setdefault("compilati", [])
         m.setdefault("memoria", {})
+        m.setdefault("archivio_invii", [])
         fn(m)
     _ca_salva(_f, "Lavoro → Moduli: " + msg)
 
@@ -686,7 +716,7 @@ def _lm_editor(m):
         v = bz["valori"]
         if bz.get("invii"):
             ult = bz["invii"][-1]
-            st.warning(f"Questo modulo è già stato inviato a {ult.get('a')} il {_lm_fmt(lm_data(ult.get('il')))}. La copia inviata resta salvata così com'era; "
+            st.warning(f"Questo modulo è già stato inviato a {ult.get('a')} il {lm_quando(ult)}. La copia inviata resta salvata così com'era; "
                        "dopo la modifica ricordati di rimandarlo.")
         if modello == "frassati_permessi":
             _lm_form_permessi(v, k)
@@ -714,8 +744,8 @@ def _lm_editor(m):
                     st.error(e_)
                 return True
             rec = {"id": bz["id"], "modello": modello, "valori": v, "firmato": bool(ok and serve_firma and firma),
-                   "creato_il": bz.get("creato_il") or _lm_dt.datetime.now().isoformat(timespec="seconds"),
-                   "aggiornato_il": _lm_dt.datetime.now().isoformat(timespec="seconds"), "invii": bz.get("invii") or []}
+                   "creato_il": bz.get("creato_il") or lm_adesso().isoformat(),
+                   "aggiornato_il": lm_adesso().isoformat(), "invii": bz.get("invii") or []}
             if modello == "frassati_permessi":
                 rec["valori"]["firma_in_fondo"] = False
 
@@ -738,7 +768,7 @@ def _lm_editor(m):
                 except Exception:
                     pass
             st.session_state.pop("lm_bozza", None)
-            st.session_state["lm_aperto"] = rec["id"]
+            _lm_apri_invio(rec["id"], nuovo=True)                             # completo: si apre subito l'invio (WhatsApp o email)
             st.toast("✅ Modulo salvato" + (" e firmato" if rec["firmato"] else ""))
             st.rerun()
         if annulla:
@@ -755,8 +785,8 @@ def lm_pdf_di(rec):
     return lm_genera_pdf(rec["modello"], sf, rec.get("valori") or {}, firma)
 
 
-def _lm_segna_invio(rec, a, come, pdf=None):
-    """Segna l'invio e salva la COPIA ESATTA del PDF inviato (resta così anche se poi modifichi il modulo o cambi la firma)."""
+def _lm_segna_invio(rec, a, come, pdf=None, quando=None):
+    """Archivia l'invio (a chi, con cosa, giorno e ora: quando=None è adesso) e salva la COPIA ESATTA del PDF inviato (resta così anche se poi modifichi il modulo o cambi la firma)."""
     copia = None
     if pdf:
         try:
@@ -765,7 +795,7 @@ def _lm_segna_invio(rec, a, come, pdf=None):
             copia = {"id": nid, "nome": lm_nome_file(rec), "mime": "application/pdf"}
         except Exception:
             copia = None
-    voce = {"a": a, "come": come, "il": _lm_dt.datetime.now().isoformat(timespec="seconds")}
+    voce = {"a": a, "come": come, "il": (quando or lm_adesso()).isoformat(), "fuso": "it", "registrato": lm_adesso().isoformat()}
     if copia:
         voce["copia"] = copia
 
@@ -784,6 +814,160 @@ def _lm_leggi_copia(copia):
         return None
 
 
+def lm_serve_firma(rec):
+    return rec.get("modello") == "frassati_permessi" or bool((rec.get("valori") or {}).get("firma_in_fondo"))
+
+
+def _lm_firma_adesso(rec):
+    """«✍️ Firmalo adesso»: solo se il modulo va firmato, non lo è ancora e la firma c'è."""
+    if rec.get("firmato") or not lm_serve_firma(rec) or not lm_firma():
+        return
+    if st.button("✍️ Firmalo adesso", key=f"lm_firma_ora_{rec['id']}", type="primary", width="stretch"):
+        def _fn(mm):
+            for x in mm["compilati"]:
+                if x.get("id") == rec["id"]:
+                    x["firmato"] = True
+        _lm_salva(_fn, "firmato")
+        st.rerun()
+
+
+def _lm_porta_a(chiave):
+    """Porta la pagina sul riquadro con questa chiave (sotto il tasto Menu)."""
+    _inv_pagina_js("(function(){var n=0,t=setInterval(function(){var e=document.querySelector('.st-key-" + chiave + "');"
+                   "if(e){e.style.scrollMarginTop='76px';e.scrollIntoView();}n+=1;if(n===4)clearInterval(t);},250);})();")
+
+
+def _lm_apri_invio(rid, nuovo=False):
+    """Apre la pagina d'invio di un modulo (al posto dell'elenco, così si vede subito senza cercarla)."""
+    st.session_state["lm_invia"] = {"id": rid, "nuovo": nuovo, "su": True}
+    st.session_state.pop("lm_aperto", None)
+
+
+def _lm_pagina_invio(m):
+    """📤 L'invio immediato: si apre da solo appena il modulo è completo, oppure con «📤 Invia» dal catalogo. True se è aperta."""
+    ap = st.session_state.get("lm_invia")
+    if not ap:
+        return False
+    rec = next((x for x in m["compilati"] if x.get("id") == ap.get("id")), None)
+    if not rec:
+        st.session_state.pop("lm_invia", None)
+        return False
+    if ap.pop("su", None):                                                    # la pagina si porta sull'invio: il tasto «Salva» stava molto più in basso
+        _lm_porta_a("lm_invio_pagina")
+    with st.container(key="lm_invio_pagina"):
+        st.markdown("### ✅ Modulo completato: mandalo subito" if ap.get("nuovo") else "### 📤 Invia il modulo")
+        st.markdown(f"<div class='lm-card'><b>{LM_MODELLI[rec['modello']]['icona']} {sc_esc(lm_titolo(rec))}</b><div class='lm-s'>"
+                    f"{'✍️ firmato' if rec.get('firmato') else 'senza firma'} · {sc_esc(lm_stato(rec)[1])}</div></div>", unsafe_allow_html=True)
+        pdf = lm_pdf_di(rec)
+        if not pdf:
+            st.error("Non trovo il modulo vuoto nell'archivio: riprova fra poco. Il modulo che hai compilato è salvato.")
+        else:
+            if lm_serve_firma(rec) and not rec.get("firmato"):
+                st.warning("⚠️ Manca la firma: di solito va messa prima di mandarlo.")
+                _lm_firma_adesso(rec)
+            _lm_invio(rec, m, pdf)
+            with st.expander("👁️ Guarda il foglio che stai mandando"):
+                for p in range(lm_pagine(pdf)):
+                    st.image(lm_immagine(pdf, dpi=100, pagina=p), width="stretch")
+        if st.button("⏳ Lo mando più tardi" if lm_stato(rec)[0] != "inviato" else "⬅️ Torna ai moduli", key="lm_invia_dopo", width="stretch"):
+            st.session_state.pop("lm_invia", None)
+            st.rerun()
+    return True
+
+
+def _lm_invio_fatto(rec, a, come, pdf, quando=None):
+    """Dopo l'invio: lo archivia (con la copia) e torna all'elenco."""
+    _lm_segna_invio(rec, a, come, pdf, quando)
+    st.session_state.pop("lm_invia", None)
+    st.session_state.pop("lm_chiedi", None)
+
+
+LM_CANALI = ["WhatsApp", "Email", "Telegram", "SMS", "A mano", "Altro"]
+
+
+def _lm_chiedi(rid, come):
+    """Ricorda che «Condividi» è stato usato, e a che ora: l'app non può sapere se poi hai premuto Invia, quindi lo chiede."""
+    st.session_state["lm_chiedi"] = {"id": rid, "come": come, "il": lm_adesso().isoformat(), "n": _lm_uuid.uuid4().hex[:6], "su": True}
+
+
+def _lm_conferma(rec, pdf, rn):
+    """«L'hai inviato?»: con un tocco va nell'archivio con giorno e ora (che si possono correggere)."""
+    q = st.session_state.get("lm_chiedi")
+    if not q or q.get("id") != rec["id"]:
+        return
+    k, quando = f"lm_cf_{rec['id']}_{q['n']}_", _lm_dt.datetime.fromisoformat(q["il"])
+    if q.pop("su", None):
+        _lm_porta_a("lm_conferma_box")
+    with st.container(border=True, key="lm_conferma_box"):
+        st.markdown("**📤 L'hai inviato davvero?**")
+        st.caption("L'app non può vedere se hai premuto Invia: confermalo tu e finisce nell'archivio con giorno, ora e copia del PDF.")
+        chi = st.text_input("A chi", value=rn if q["come"] == "WhatsApp" else "", key=k + "a")
+        riga = st.empty()
+        sotto = st.container()                                                    # i due pulsanti stanno sopra, le correzioni sotto
+        with st.expander("✏️ Correggi giorno, ora o mezzo"):
+            come = st.selectbox("Con cosa", LM_CANALI, index=LM_CANALI.index(q["come"]), key=k + "c")
+            g = st.date_input("Giorno", value=quando.date(), max_value=lm_adesso().date(), format="DD/MM/YYYY", key=k + "g")
+            o = st.time_input("Ora", value=quando.time().replace(second=0), step=60, key=k + "o")
+        riga.markdown(f"🕓 **{g:%d/%m/%Y} alle {o:%H:%M}** · {come}")
+        c1, c2 = sotto.columns(2, gap="small")
+        si = c1.button("✅ Sì, archivia", key=k + "si", type="primary", width="stretch")
+        if c2.button("✖️ No, non ancora", key=k + "no", width="stretch"):
+            st.session_state.pop("lm_chiedi", None)
+            st.rerun()
+        if si:
+            scelto = _lm_dt.datetime.combine(g, o)
+            if not chi.strip():
+                st.error("Scrivi a chi l'hai mandato.")
+            elif scelto > lm_adesso():
+                st.error("L'ora è nel futuro: controlla giorno e ora.")
+            else:
+                _lm_invio_fatto(rec, chi.strip(), come, pdf, scelto)
+                st.toast(f"✅ Archiviato: inviato il {scelto:%d/%m/%Y} alle {scelto:%H:%M}")
+                st.rerun()
+
+
+def _lm_invio_email(rec, imp, pdf):
+    """✉️ L'email con il PDF allegato: parte dall'app se ha una casella, altrimenti si passa dalla posta del telefono."""
+    rid, nome_pdf = rec["id"], lm_nome_file(rec)
+    with st.container(key=f"lm_email_box_{rid}"):
+        st.markdown("**✉️ Oppure mandalo per email**")
+        if not inv_email_pronta():
+            with st.container(key=f"invio_fatto_lm_{rid}__mail"):
+                st.button("fatto", key=f"lm_cond_mail_{rid}", on_click=_lm_chiedi, args=(rid, "Email"))
+            with st.container(key=f"invio_share_lm_{rid}__mail"):                 # stessi dati del pulsante di WhatsApp
+                st.button("✉️ Manda il PDF per email", key=f"lm_share_mail_{rid}", width="stretch")
+            st.caption("Si apre «Condividi» con il PDF già allegato: tocca **Gmail** (o la tua posta) e scrivi a chi.")
+            return
+        a = st.text_input("A chi (più indirizzi: separali con la virgola)", value=imp.get("email_altri", ""), key=f"lm_em_a_{rid}", placeholder="es. segreteria@azienda.it")
+        testo = st.text_area("Messaggio", value=lm_messaggio(rec).replace("Ciao, ti mando", "Buongiorno, invio in allegato", 1), key=f"lm_em_t_{rid}", height=100)
+        ricorda = st.checkbox("Ricorda questo indirizzo per la prossima volta", value=True, key=f"lm_em_r_{rid}")
+        st.caption(f"📎 In allegato: {nome_pdf}")
+        if not st.button("✉️ Invia l'email adesso", key=f"lm_em_ok_{rid}", type="primary", width="stretch"):
+            return
+        ok, ko = inv_indirizzi(a)
+        if ko or not ok:
+            st.error("Indirizzo non valido: " + ", ".join(ko) if ko else "Scrivi l'indirizzo email di chi lo riceve.")
+            return
+        if len(ok) > 5:
+            st.error("Al massimo 5 indirizzi per volta.")
+            return
+        with st.spinner("Invio in corso…"):
+            esito, motivo = inv_invia_email(ok, lm_titolo(rec), testo.strip(), [(nome_pdf, "application/pdf", pdf)],
+                                            rispondi_a=str(_inv_dati_conto().get("avviso_email") or ""))
+        if not esito:
+            st.error("Non sono riuscito a inviarla: " + motivo)
+            return
+        try:
+            if ricorda and ", ".join(ok) != imp.get("email_altri", ""):
+                _lm_salva(lambda mm: mm["impostazioni"].__setitem__("email_altri", ", ".join(ok)), "indirizzo email ricordato")
+            _lm_invio_fatto(rec, ", ".join(ok), "Email", pdf)
+        except Exception:                                                         # l'email è partita: non deve sembrare di no (si rischia di mandarla due volte)
+            st.warning("✅ L'email è partita, ma non sono riuscito a segnarlo nel catalogo: segnalo tu con «✅ L'ho già mandato».")
+            return
+        st.toast("✅ Email inviata a " + ", ".join(ok))
+        st.rerun()
+
+
 def _lm_invio(rec, m, pdf):
     """Invio: prima Fabio (WhatsApp), poi gli altri modi."""
     imp = m["impostazioni"]
@@ -791,13 +975,17 @@ def _lm_invio(rec, m, pdf):
     rn = resp.get("nome") or "il responsabile"
     nome_pdf = lm_nome_file(rec)
     jpg = lm_immagine(pdf, dpi=150, fmt="jpg")
-    msg = lm_messaggio(rec, rn)
+    msg = lm_messaggio(rec, resp.get("nome") or "")
+    a_lui = f" a {resp['nome'].split()[0]}" if (resp.get("nome") or "").strip() else ""      # senza nome salvato: solo «Manda il PDF»
     chiave = "lm_" + rec["id"]
+    _lm_conferma(rec, pdf, resp.get("nome") or "")
     with st.container(key=f"lm_fabio_{rec['id']}"):
-        st.markdown(f"**💬 Manda a {sc_esc(rn)} su WhatsApp** · consigliato")
+        st.markdown((f"**💬 Manda a {sc_esc(rn)} su WhatsApp**" if a_lui else "**💬 Mandalo su WhatsApp**") + " · consigliato")
         inv_registra_condivisione(chiave, lm_titolo(rec), msg, [(nome_pdf, "application/pdf", pdf)])
+        with st.container(key=f"invio_fatto_{chiave}"):                           # nascosto: lo preme la pagina quando «Condividi» è andato a buon fine
+            st.button("fatto", key=f"lm_cond_{rec['id']}", on_click=_lm_chiedi, args=(rec["id"], "WhatsApp"))
         with st.container(key=f"invio_share_{chiave}"):
-            st.button(f"📤 Manda il PDF a {rn.split()[0] if rn else 'lui'}", key=f"lm_share_{rec['id']}", type="primary", width="stretch")
+            st.button(f"📤 Manda il PDF{a_lui}", key=f"lm_share_{rec['id']}", type="primary", width="stretch")
         st.markdown("<div class='inv-diag' style='font-size:.82rem;margin:2px 0 6px'></div>", unsafe_allow_html=True)
         st.caption(f"Si apre «Condividi» con il PDF già allegato: tocca **WhatsApp** e poi **{rn}** (di solito è tra i primi in alto).")
         if resp.get("cell"):
@@ -805,28 +993,15 @@ def _lm_invio(rec, m, pdf):
             st.caption("Utile se «Condividi» non si apre: scarica il PDF qui sotto e allegalo nella chat con la graffetta 📎.")
         else:
             st.caption("Per aprire direttamente la sua chat, scrivi il suo numero in «⚙️ A chi li mandi».")
-        if st.button(f"✅ Fatto: l'ho mandato a {rn.split()[0] if rn else 'lui'}", key=f"lm_segna_{rec['id']}", width="stretch"):
-            _lm_segna_invio(rec, rn, "WhatsApp", pdf)
-            st.toast("✅ Segnato come inviato")
-            st.rerun()
+    _lm_invio_email(rec, imp, pdf)
+    if (st.session_state.get("lm_chiedi") or {}).get("id") != rec["id"]:
+        st.button("✅ L'ho già mandato: archivia giorno e ora", key=f"lm_segna_{rec['id']}", width="stretch", on_click=_lm_chiedi, args=(rec["id"], "WhatsApp"))
     c1, c2 = st.columns(2, gap="small")
     c1.download_button("⬇️ PDF", pdf, file_name=nome_pdf, mime="application/pdf", key=f"lm_dl_{rec['id']}", width="stretch")
     c2.download_button("⬇️ Foto (JPG)", jpg, file_name=lm_nome_file(rec, "jpg"), mime="image/jpeg", key=f"lm_dlj_{rec['id']}", width="stretch")
-    with st.expander("📨 Altri modi (email, Telegram, altre persone…)"):
-        if imp.get("email_altri"):
-            st.caption(f"✉️ Email salvata: {imp['email_altri']}")
+    with st.expander("📨 Altri modi (Telegram, SMS, altre persone…)"):
         inv_canali(f"lm_altri_{rec['id']}", lm_titolo(rec), msg, [(nome_pdf, "application/pdf", pdf)], oggetto=lm_titolo(rec), forma_fissa=True)
-        st.markdown("**Dopo averlo mandato, segnalo qui** (così resta nel catalogo con la copia inviata):")
-        a1, a2 = st.columns([3, 2], gap="small")
-        chi = a1.text_input("A chi l'hai mandato", value=imp.get("email_altri", ""), key=f"lm_altri_chi_{rec['id']}")
-        come = a2.selectbox("Come", ["Email", "WhatsApp", "Telegram", "A mano", "Altro"], key=f"lm_altri_come_{rec['id']}")
-        if st.button("✅ Segna come inviato", key=f"lm_altri_ok_{rec['id']}", width="stretch"):
-            if not chi.strip():
-                st.error("Scrivi a chi l'hai mandato.")
-            else:
-                _lm_segna_invio(rec, chi.strip(), come, pdf)
-                st.toast("✅ Segnato come inviato")
-                st.rerun()
+        st.caption("Dopo averlo mandato tocca «✅ L'ho già mandato» qui sopra e scegli con cosa: resta nell'archivio.")
 
 
 def _lm_card(rec, m):
@@ -860,11 +1035,21 @@ def _lm_card(rec, m):
     if c4.button("🗑️", key=f"lm_del_{rec['id']}", width="stretch", help="Elimina"):
         st.session_state["lm_conferma_del"] = rec["id"]
         st.rerun()
+    if not aperto and lm_stato(rec)[0] != "inviato" and not lm_controlla(rec.get("modello"), _v):      # completo e non ancora mandato: si invia da qui
+        if st.button("📤 Invia con WhatsApp o email", key=f"lm_inv_{rec['id']}", type="primary", width="stretch"):
+            _lm_apri_invio(rec["id"])
+            st.rerun()
     if st.session_state.get("lm_conferma_del") == rec["id"]:
-        st.warning("Eliminare questo modulo compilato?")
+        st.warning("Eliminare questo modulo compilato?" + (" Gli invii già fatti restano nell'archivio." if invii else ""))
         a, b = st.columns(2, gap="small")
         if a.button("🗑️ Sì, elimina", key=f"lm_del_si_{rec['id']}", type="primary", width="stretch"):
-            _lm_salva(lambda mm: mm.__setitem__("compilati", [x for x in mm["compilati"] if x.get("id") != rec["id"]]), "eliminato")
+            def _togli(mm):                                                       # gli invii già fatti restano nell'archivio, per le verifiche
+                for x in mm["compilati"]:
+                    if x.get("id") == rec["id"]:
+                        mod_ = {k_: x.get(k_) for k_ in ("id", "modello", "valori", "firmato")}
+                        mm["archivio_invii"] += [{"modulo": mod_, "invio": i_} for i_ in x.get("invii") or []]
+                mm["compilati"] = [x for x in mm["compilati"] if x.get("id") != rec["id"]]
+            _lm_salva(_togli, "eliminato")
             if "sc_salva" in globals():
                 try:
                     sc_salva(lambda d: d.setdefault("appuntamenti", {}).__setitem__("lavoro", [x for x in d["appuntamenti"].get("lavoro", []) if x.get("da_modulo") != rec["id"]]),
@@ -884,19 +1069,12 @@ def _lm_card(rec, m):
         n = lm_pagine(pdf)
         for p in range(n):
             st.image(lm_immagine(pdf, dpi=100, pagina=p), width="stretch")
-        if not rec.get("firmato") and lm_firma() and (rec["modello"] == "frassati_permessi" or (rec.get("valori") or {}).get("firma_in_fondo")):
-            if st.button("✍️ Firmalo adesso", key=f"lm_firma_ora_{rec['id']}", type="primary", width="stretch"):
-                def _fn(mm):
-                    for x in mm["compilati"]:
-                        if x.get("id") == rec["id"]:
-                            x["firmato"] = True
-                _lm_salva(_fn, "firmato")
-                st.rerun()
+        _lm_firma_adesso(rec)
         copie = [x for x in invii if x.get("copia")]
         if copie:
             with st.expander(f"📎 Copie inviate ({len(copie)}): esattamente come le hai mandate"):
                 for j, x in enumerate(reversed(copie)):
-                    st.caption(f"📤 a {x.get('a')} ({x.get('come')}) il {_lm_fmt(lm_data(x.get('il')))} alle {str(x.get('il'))[11:16]}")
+                    st.caption(f"📤 a {x.get('a')} ({x.get('come')}) il {lm_quando(x)}")
                     dati_ = _lm_leggi_copia(x["copia"])
                     if dati_:
                         st.download_button("⬇️ Scarica questa copia", dati_, file_name=x["copia"].get("nome") or "modulo.pdf", mime="application/pdf",
@@ -937,7 +1115,7 @@ def lm_pagina(c):
     _lm_ripara_appuntamenti(m)
     st.markdown("### 📝 Moduli da compilare")
     st.caption("Scegli il modulo, rispondi alle domande: l'app scrive sul foglio originale, mette la tua firma e lo mandi a chi serve.")
-    if _lm_editor(m):
+    if _lm_editor(m) or _lm_pagina_invio(m):
         return
     for mid, M in LM_MODELLI.items():
         if M.get("solo_admin") and not (st.session_state.get("sess") or {}).get("admin"):
@@ -948,6 +1126,42 @@ def lm_pagina(c):
     _lm_sezione_firma()
     _lm_impostazioni(m)
     _lm_catalogo(m)
+    _lm_archivio(m)
+
+
+def _lm_archivio(m):
+    """🗄️ L'archivio degli invii: quando (giorno e ora), a chi, con cosa e la copia esatta del PDF mandato."""
+    voci = lm_archivio(m)
+    with st.container(key="lm_archivio"):
+        st.markdown(f"### 🗄️ Archivio degli invii ({len(voci)})")
+        if not voci:
+            st.caption("Qui resta ogni modulo che mandi, con giorno e ora dell'invio, a chi, con cosa e la copia esatta del PDF.")
+            return
+        cerca = st.text_input("🔎 Cerca nell'archivio", key="lm_ar_cerca", placeholder="es. ferie, 27/12/2026, Fabio…").strip().lower()
+        if cerca:
+            voci = [(r, x) for r, x in voci if cerca in " ".join([lm_titolo(r), lm_quando(x), str(x.get("a") or ""), str(x.get("come") or "")]).lower()]
+            if not voci:
+                st.caption("Nessun invio trovato.")
+        tutte = len(voci) <= 10 or st.toggle(f"Mostra tutti ({len(voci)})", key="lm_ar_tutti")
+        for r, x in voci if tutte else voci[:10]:
+            cp = x.get("copia")
+            st.markdown(f"<div class='lm-card'><b>📤 {sc_esc(lm_quando(x))}</b><div class='lm-s'>{sc_esc(lm_titolo(r))}<br>a <b>{sc_esc(x.get('a') or '—')}</b> · "
+                        f"{sc_esc(x.get('come') or '')}{'' if cp else ' · senza copia del PDF'}</div></div>", unsafe_allow_html=True)
+            if not cp:
+                continue
+            if st.session_state.get("lm_ar_copia") != cp["id"]:                   # la copia si legge solo quando serve: la pagina resta veloce
+                if st.button("📎 Apri la copia inviata", key=f"lm_ar_{cp['id']}", width="stretch"):
+                    st.session_state["lm_ar_copia"] = cp["id"]
+                    st.rerun()
+                continue
+            dati_ = _lm_leggi_copia(cp)
+            if not dati_:
+                st.error("Non riesco a leggere la copia: riprova fra poco.")
+                continue
+            for p in range(lm_pagine(dati_)):
+                st.image(lm_immagine(dati_, dpi=100, pagina=p), width="stretch")
+            st.download_button("⬇️ Scarica la copia inviata", dati_, file_name=cp.get("nome") or "modulo.pdf", mime="application/pdf", key=f"lm_ar_dl_{cp['id']}",
+                               type="primary", width="stretch")
 
 
 def _lm_catalogo(m):

@@ -682,7 +682,7 @@ try:                                                                  # ◁ INDI
             _ric_nav = _ss_nav.get("fa_profilo_ric")
             if isinstance(_ric_nav, dict) and _ric_nav.get("pid"):
                 _ss_nav["fa_profilo"] = _ric_nav["pid"]                   # Indietro riporta anche alla persona che guardavi in Salute
-            for _k_nav in ("sp_ds_cor", "sp_ds_cat", "pcd_aperto", "lm_aperto", "lm_bozza", "_sc_dlg"):    # le finestre e i riquadri aperti della pagina lasciata si chiudono
+            for _k_nav in ("sp_ds_cor", "sp_ds_cat", "pcd_aperto", "lm_aperto", "lm_bozza", "lm_invia", "_sc_dlg"):    # le finestre e i riquadri aperti della pagina lasciata si chiudono
                 _ss_nav.pop(_k_nav, None)
         _ss_nav["_nav_url"] = _url_n
         _ss_nav["_nav_stato"] = _nav_codifica(_ss_nav)

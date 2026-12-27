@@ -217,7 +217,7 @@ GA_SCHEDE.update({
    - **Permesso**: scegli cosa chiedi (ferie, permesso retribuito… o **Altro**) e **quali giorni**: «A decorrere dal… fino al…». Per **giorni non di fila** tocca **➕ Aggiungi un altro giorno**: sotto vedi cosa verrà scritto e il **totale dei giorni**.
    - **Abbigliamento**: appalto, mese, luogo di consegna; poi aggiungi **una riga alla volta** (articolo, quantità, taglia). Il nome è il tuo e **le taglie vengono ricordate**.
 3. Apri **👁️ Guarda l'anteprima**, poi tocca **✍️ Firma e salva** (la firma si mette **solo** con questo tasto) oppure **💾 Salva senza firma**.
-4. Nel riquadro verde tocca **📤 Manda il PDF**: si apre «Condividi» con il PDF già allegato, scegli **WhatsApp** e poi il tuo responsabile. Poi tocca **✅ Fatto: l'ho mandato**. Ci sono anche **⬇️ PDF**, **⬇️ Foto (JPG)** e **📨 Altri modi** (email, Telegram…).
+4. Appena salvato si apre da sola la pagina **«Modulo completato: mandalo subito»**. Nel riquadro verde tocca **📤 Manda il PDF**: si apre «Condividi» con il PDF già allegato, scegli **WhatsApp** e poi il tuo responsabile. Quando torni l'app chiede **«L'hai inviato davvero?»**: tocca **✅ Sì, archivia** (giorno e ora sono già scritti, puoi correggerli). Nel riquadro azzurro lo mandi per **✉️ email**. Ci sono anche **⬇️ PDF**, **⬇️ Foto (JPG)** e **📨 Altri modi** (Telegram, SMS…). Se scegli **⏳ Lo mando più tardi**, nel catalogo trovi il tasto **📤 Invia con WhatsApp o email**.
 
 **✍️ La tua firma**: la carichi una volta (foto della firma su un foglio bianco): l'app toglie il bianco e tiene solo l'inchiostro. **⚙️ A chi li mandi**: nome e cellulare del responsabile e il tuo cantiere.
 I giorni di permesso entrano da soli negli **📅 Appuntamenti** di Lavoro (e nel riepilogo di Utilità): uno per ogni giorno o periodo, con il **tipo vero** (per esempio «Permessi L. 104»), «tutto il giorno» e **tutte le date chieste** (per esempio «il 30/11/2026 · richiesta di 2 giorni in tutto: 30/11/2026, 02/12/2026»). Sono solo promemoria: se elimini il modulo, spariscono anche loro.""",
@@ -225,7 +225,8 @@ I giorni di permesso entrano da soli negli **📅 Appuntamenti** di Lavoro (e ne
     "l_moduli_catalogo": ("🗂️ Il catalogo dei moduli inviati",
                           """Ogni modulo compilato resta nel **🗂️ Catalogo dei moduli** (in fondo a **📝 Moduli da compilare**), diviso **per mese**.
 - **Filtri**: **Tipo** (permessi, abbigliamento), **Stato** (📤 Inviati, ⏳ Da inviare), **Anno** e **🔎 Cerca** (per esempio «ferie», «polo», il nome del responsabile).
-- Quando segni l'invio, l'app salva la **copia esatta del PDF inviato**, con data e ora: la trovi in **📎 Copie inviate** e resta così anche se poi modifichi il modulo o cambi la firma.
+- **🗄️ Archivio degli invii** (in fondo): ogni invio con **giorno e ora**, a chi, con cosa e la copia del PDF. Resta anche se poi elimini il modulo.
+- Quando confermi l'invio, l'app salva la **copia esatta del PDF inviato**, con data e ora: la trovi in **📎 Copie inviate** e resta così anche se poi modifichi il modulo o cambi la firma.
 - Se modifichi un modulo già mandato compare **«✏️ modificato dopo l'invio: da rimandare»**.
 - Sui permessi si leggono subito **📅 le date o il periodo chiesto** e il totale dei giorni.
 - Su ogni modulo: **👁️ Apri**, **✏️ Modifica**, **📄 Duplica** (comodo per l'ordine del mese dopo) e **🗑️ Elimina**.
