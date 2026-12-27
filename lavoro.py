@@ -817,6 +817,7 @@ def schermata_lavoro():
         return
     if st.button("← Torna a Lavoro", key="lv_indietro", width="stretch"):
         st.session_state["lv_sezione"] = None
+        st.session_state.pop("lm_invia", None)
         st.rerun()
     if scelta == voci[0]:
         lv_tab_buste(c)
