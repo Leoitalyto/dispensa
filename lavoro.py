@@ -42,10 +42,7 @@ except Exception:
 # i dati: le buste paga, anno per anno
 # ---------------------------------------------------------------------------------------------------------------------
 def _lv_num(v):
-    try:
-        return float(str(v).replace(",", ".")) if v not in (None, "") else None
-    except (ValueError, TypeError):
-        return None
+    return ca_num(v)
 
 
 def lv_serie(docs):
@@ -285,7 +282,7 @@ def lv_archivio_buste(c, sel_l=None):
         per_anno.setdefault(chiave(d)[0][:4] or "senza data", []).append(d)
     for anno in sorted(per_anno, reverse=True):
         lista = sorted(per_anno[anno], key=chiave)
-        tot = sum(float(x.get("netto") or 0) + sum(float((v or {}).get("importo") or 0) for v in (x.get("voci") or [])) for x in lista)
+        tot = sum((ca_num(x.get("netto")) or 0) + sum(ca_num((v or {}).get("importo")) or 0 for v in (x.get("voci") or [])) for x in lista)
         with st.expander(f"📅 {anno} · {len(lista)} buste" + (f" · netto ricevuto {_lv_eur(tot)}" if tot else ""), expanded=False):
             for d in lista:
                 _ca_riga_documento(d, {}, "lv", docs)
