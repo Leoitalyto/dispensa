@@ -10,7 +10,7 @@ def v(c, t):
     global ok, tot; tot += 1; ok += bool(c); print(("OK      " if c else "FALLITO ") + t, flush=True)
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/opt/pw-browsers/chromium")
-    for nome, disp, inizio, target in (("android", p.devices["Pixel 7"], "intent://#Intent;", "_top"), ("iphone", {**p.devices["iPhone 13"]}, "https://apps.apple.com/", "_blank"),
+    for nome, disp, inizio, target in (("android", p.devices["Pixel 7"], "intent:#Intent;", "_top"), ("iphone", {**p.devices["iPhone 13"]}, "https://apps.apple.com/", "_blank"),
                                        ("computer", {"viewport": {"width": 1280, "height": 900}}, "https://browser.anatomylearning.com", "_blank")):
         disp.pop("default_browser_type", None)
         ctx = b.new_context(**disp, locale="it-IT"); pg = ctx.new_page(); errori = []
@@ -32,7 +32,8 @@ with sync_playwright() as p:
         box, vicino = a.bounding_box(), pg.locator(".st-key-sp_a_consigli button >> visible=true").first.bounding_box()
         v(box["height"] >= 60 and box["y"] >= vicino["y"] + vicino["height"] + 5 and box["width"] >= vicino["width"] - 4, f"[{nome}] grande come gli altri pulsanti: {box} {vicino}")
         if nome == "android":
-            v("package=com.AnatomyLearning.Anatomy3DViewer3;" in h and "browser_fallback_url=https%3A%2F%2Fplay.google.com" in h, "[android] apre l'app, o il Play Store se manca")
+            v("package=com.AnatomyLearning.Anatomy3DViewer3;" in h and "browser_fallback_url=https%3A%2F%2Fplay.google.com" in h, "[android] apre l'app, o il Play Store")
+            v("tocca «Apri»" in a.inner_text(), "[android] il pulsante dice di toccare «Apri» nel Play Store")
             v(pg.evaluate("!!window.__rcIntentOK"), "[android] lo script che apre le app dalla finestra di Streamlit Cloud è attivo")
         if FOTO:
             pg.screenshot(path=f"{FOTO}/{nome}.png")

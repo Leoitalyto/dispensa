@@ -61,6 +61,8 @@ _SP_CSS = """<style>
  background:linear-gradient(rgba(255,255,255,.42) 0%,rgba(255,255,255,.14) 38%,rgba(255,255,255,0) 50%),radial-gradient(130% 85% at 50% 118%,#ff9e80 0%,transparent 62%),linear-gradient(160deg,#ff7a55 0%,#b23a1e 78%,#7d2613 100%);
  box-shadow:inset 0 0 0 2px rgba(255,255,255,.42),inset 0 0 0 5px rgba(178,58,30,.6),inset 0 -10px 16px rgba(0,0,0,.38),inset 0 8px 12px rgba(255,255,255,.22),0 0 16px 2px rgba(255,138,101,.6),0 5px 0 #7d2613,0 10px 18px rgba(0,0,0,.55)}
 .st-key-sp_azioni a.sp-a3d span{font-size:1.6rem;line-height:1}
+.st-key-sp_azioni a.sp-a3d b{font-weight:900}
+.st-key-sp_azioni a.sp-a3d small{display:block;font-size:.8rem;font-weight:700;margin-top:3px}
 .st-key-sp_azioni a.sp-a3d:active{transform:translateY(3px)}
 .st-key-sp_azioni [data-testid='stMarkdownContainer']:has(a.sp-a3d){margin:0 !important}
 .st-key-sp_azioni > div:nth-child(odd):last-child,.st-key-sp_azioni [data-testid='stVerticalBlock'] > div:nth-child(odd):last-child{grid-column:1 / -1}
@@ -303,8 +305,12 @@ def _sp_modulo_tessera(pid):
 # la riga dei pulsanti sotto i tre riquadri, e le pagine nuove
 # ---------------------------------------------------------------------------------------------------------------------
 # «🫀 Anatomia 3D» (Leonardo, 27/12/2026): apre AnatomyLearning, un'app separata. Nessun dato di VitaMemo le viene passato.
+# Android: Chrome apre da una pagina web solo le app che lo permettono (filtro BROWSABLE nel loro manifesto); le altre, anche se installate, finiscono
+# all'indirizzo di riserva, cioè il Play Store, dove c'è «Apri» (visto sul telefono di Leonardo il 27/12/2026). «market://launch» non funziona più da
+# agosto 2026. Per questo il pulsante dice prima cosa toccare. Si scrive «intent:#Intent» e non «intent://#Intent»: con le due barre Android
+# riceve anche un indirizzo vuoto («//») e non trova mai l'app.
 SP_A3D_PACCHETTO = "com.AnatomyLearning.Anatomy3DViewer3"
-SP_A3D_ANDROID = ("intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=" + SP_A3D_PACCHETTO
+SP_A3D_ANDROID = ("intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=" + SP_A3D_PACCHETTO
                   + ";S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3D" + SP_A3D_PACCHETTO + ";end")
 SP_A3D_IPHONE = "https://apps.apple.com/app/id1593953398"
 SP_A3D_COMPUTER = "https://browser.anatomylearning.com/"          # il visore ufficiale per computer (sui telefoni non funziona)
@@ -350,7 +356,8 @@ def sp_riga_azioni(pid):
         j_ = st.button("📋 Tutti i dati e documenti", key="sp_a_tutto", width="stretch")
         k_ = st.button("💡 Consigli e informazioni", key="sp_a_consigli", width="stretch") if "scm_pagina" in globals() else False
         a3d, a3d_target = _sp_a3d_dispositivo()
-        st.markdown(f"<a class='sp-a3d' href='{_sp_e(a3d)}' target='{a3d_target}' rel='noopener'><span>🫀</span>Anatomia 3D</a>", unsafe_allow_html=True)
+        a3d_nota = "<small>Se vedi il Play Store, tocca «Apri»</small>" if a3d.startswith("intent:") else ""
+        st.markdown(f"<a class='sp-a3d' href='{_sp_e(a3d)}' target='{a3d_target}' rel='noopener'><span>🫀</span><b>Anatomia 3D{a3d_nota}</b></a>", unsafe_allow_html=True)
     if a3d.startswith("intent:") and "rc_apri_app_js" in globals():
         rc_apri_app_js()                                          # online siamo in una finestra: l'app si apre dalla pagina principale (utilita.py)
     for premuto, vista in ((a, "medici"), (b, "critici"), (c, "scheda"), (d, "bambino"), (e, "docsan"), (g, "parametri"), (h, "controlli"), (i_, "esenzioni"), (s_, "scorte"), (j_, "tutto"), (k_, "consigli")):
