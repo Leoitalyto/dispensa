@@ -1119,7 +1119,7 @@ def _fa_elimina_profilo(f, pid):
 
     def _m(f):
         f["profili"] = [p for p in f["profili"] if p["id"] != pid]
-        for chiave in ("medicinali", "terapie", "prescrizioni", "visite", "vaccinazioni", "documenti"):
+        for chiave in ("medicinali", "terapie", "prescrizioni", "visite", "vaccinazioni", "documenti", "richieste_medico"):
             f[chiave] = [x for x in f.get(chiave, []) if x.get("profilo", "p0") != pid]
         for chiave in ("registro", "saltate"):
             f[chiave] = {k: r for k, r in (f.get(chiave) or {}).items() if r.get("p", "p0") != pid}
@@ -1716,7 +1716,7 @@ def _fa_tab_vaccini(f, pid, nomi, oggi_):
 
 def _fa_esporta(f, pid, nomi):
     if True:                                                     # (prima era un riquadro a parte: ora le esportazioni stanno tutte in «📤 Esporta», in alto)
-        chiavi = ("medicinali", "terapie", "prescrizioni", "visite", "vaccinazioni")
+        chiavi = ("medicinali", "terapie", "prescrizioni", "visite", "vaccinazioni", "richieste_medico")
         dati = {"profilo": nomi[pid],
                 "dottore": next((p.get("dottore") for p in f.get("profili", []) if p["id"] == pid), None),
                 "scheda_sanitaria": next((p.get("sanitario") for p in f.get("profili", []) if p["id"] == pid), None),
@@ -3244,6 +3244,7 @@ def _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f):
             st.warning("Gli allegati sono troppo pesanti per una email (massimo circa 18 MB): togline qualcuno.")
 
     # ---- invio
+    nomi_all = [n for n, _m, _b in allegati]
     st.markdown("**📤 Invia**")
     if st.session_state.get(k + "esito"):
         st.success(st.session_state.pop(k + "esito"))
@@ -3263,17 +3264,7 @@ def _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f):
                                                     copia_a=[mia_email_pred] if copia and mia_email_pred else None, piede="")
                 if esito:
                     st.session_state["inv_n_email"] = st.session_state.get("inv_n_email", 0) + 1
-                    try:
-                        voce = {"il": adesso().strftime("%Y-%m-%d %H:%M"), "oggetto": oggetto.strip(), "testo": testo.strip()[:500],
-                                "allegati": [n for n, _m, _b in allegati]}
-                        def _m(dd, pid=pid, voce=voce):
-                            for p_ in (dd.get("farmacia") or {}).get("profili") or []:
-                                if p_.get("id") == pid:
-                                    p_.setdefault("dottore", {}).setdefault("messaggi_inviati", []).insert(0, voce)
-                                    del p_["dottore"]["messaggi_inviati"][30:]
-                        salva(_m, "Salute: messaggio al medico inviato")
-                    except Exception:
-                        pass
+                    rim_registra(rim_voce(pid, "Email", d["email"], oggetto, corpo, allegati=nomi_all, stato="inviata"))      # in archivio, testo intero (salute_richieste.py)
                     st.session_state[k + "tenuti"] = []
                     st.session_state[k + "svuota"] = True
                     bozza.clear()
@@ -3291,6 +3282,8 @@ def _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f):
             impronta = __import__("hashlib").md5(("|".join(f"{n_}:{len(b_)}" for n_, _m, b_ in allegati) + oggetto + corpo).encode()).hexdigest()
             if st.session_state.get(k + "cond") == impronta:      # i file vanno nella pagina UNA volta sola, solo quando servono (pagina leggera)
                 inv_registra_condivisione(k + "share", oggetto.strip() or "Richiesta", corpo, allegati)
+                with st.container(key=f"invio_prima_{k}share"):            # nascosto: lo preme la pagina appena tocchi «Condividi», così il messaggio è già in archivio
+                    st.button("salva", key=k + "rim_prima", on_click=rim_al_tocco, args=(pid, "Email", d["email"], oggetto, corpo), kwargs={"allegati": nomi_all})
                 with st.container(key=f"invio_share_{k}share"):
                     st.button("📤 Apri Condividi e scegli Gmail", key=f"invio_btn_share_{k}share", type="secondary" if pronta else "primary", width="stretch", disabled=troppo)
             elif st.button("📲 Prepara per Gmail", key=k + "precond", type="secondary" if pronta else "primary", width="stretch", disabled=troppo, _chiudi=False):
@@ -3299,14 +3292,8 @@ def _fa_dott_messaggio(pid, profilo, d, femmina, mio_nome, mia_email_pred, f):
             st.markdown("<div class='inv-diag' style='font-size:.82rem;margin:2px 0 6px'></div>", unsafe_allow_html=True)
     if not allegati:
         st.link_button("📧 " + ("Oppure apri" if pronta else "Apri") + " la mia posta (solo testo)", f"mailto:{d['email']}?subject={_up.quote(oggetto)}&body={_up.quote(corpo)}",
-                       type="secondary" if pronta else "primary", width="stretch")
+                       type="secondary" if pronta else "primary", width="stretch", key=k + "mailto", on_click=rim_al_tocco, args=(pid, "Email", d["email"], oggetto, corpo))
         st.caption("Si apre la tua app di posta con il messaggio già pronto: tocca Invia. Per mandare anche dei file, aggiungili qui sopra in «📎 Allegati».")
-    inviati = d.get("messaggi_inviati") or []
-    if inviati:
-        with st.popover(f"📜 Messaggi inviati dall'app ({len(inviati)})", width="stretch"):
-            for v in inviati[:15]:
-                st.markdown(f"**{html.escape(v.get('il', ''))}** · {html.escape(v.get('oggetto', ''))}" + (f"<br><span style='font-size:.85rem'>📎 {html.escape(', '.join(v.get('allegati') or []))}</span>" if v.get("allegati") else ""),
-                            unsafe_allow_html=True)
 
 
 def _fa_modulo_dottore(pid):
@@ -3341,6 +3328,9 @@ def _fa_modulo_dottore(pid):
     giorno_oggi = GIORNI_SETT[oggi().weekday()]
     if not modifica:
         # ------------------------------------------------ SCHEDA (sola lettura)
+        rim_recupera(pid)
+        rim_da_confermare(pid)
+        rim_pulsante(pid, "medico")
         if d.get("nome"):
             st.markdown(f"### {e(d['nome'])}")
         if st.button("✏️ Modifica i dati", key="fa_dott_modifica_btn", type="primary", width="stretch"):
@@ -3493,7 +3483,7 @@ def _fa_modulo_dottore(pid):
         def _scrivi(f):
             for p in f["profili"]:
                 if p["id"] == pid:
-                    p["dottore"] = nuovo
+                    p["dottore"] = {**(p.get("dottore") or {}), **nuovo}              # i messaggi già inviati restano: prima, salvando i dati del medico, sparivano
         try:
             _fa_salva(_scrivi, "Salute: dottore")
         except Exception as ex:

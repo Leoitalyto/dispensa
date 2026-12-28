@@ -463,9 +463,10 @@ def _scorta_rinnovo(f, p, pid, oggi_, meds, stati):
     medico = p.get("dottore") or {}
     cf = _fa_cf_del_profilo(f, pid) if "_fa_cf_del_profilo" in globals() else ""
     usa_cf = st.checkbox("Scrivi anche il codice fiscale", value=bool(cf), key="scorta_cf_" + pid, disabled=not cf, help="Lo prendo dai documenti della persona (tessera sanitaria).") if cf else False
-    voci = []
+    voci, meds_r = [], []
     for m in tracciati:
         if m["id"] in scelti:
+            meds_r.append({"id": m["id"], "nome": rim_nome_med(m)})
             r = stati[m["id"]]
             voci.append((m.get("nome", "") + (f" {m['dosaggio']}" if m.get("dosaggio") else "") + (f" ({m['forma']})" if m.get("forma") else ""), scorta_descrivi_dose(m, f.get("terapie", []), pid), r.get("fino_al") or r.get("ultima")))
     mio = _scorta_mio_nome(p)
@@ -482,29 +483,35 @@ def _scorta_rinnovo(f, p, pid, oggi_, meds, stati):
     if len(url) > 1900:
         b1.caption("Il testo è lungo: se la mail non si apre, copia il testo qui sotto.")
     if email.strip() and "@" in email:
-        b1.link_button("✉️ Apri la mail (la controlli e la mandi tu)", url, width="stretch")
+        b1.link_button("✉️ Apri la mail (la controlli e la mandi tu)", url, width="stretch", key="scorta_mail_" + pid, on_click=rim_al_tocco,      # salvata già al tocco (salute_richieste.py)
+                       args=(pid, "Email", email.strip(), oggetto, testo), kwargs={"tipo": "ricette", "meds": meds_r})
     else:
         b1.button("✉️ Apri la mail", key="scorta_mail_no", disabled=True, width="stretch")
-    if b2.button("✅ Ho chiesto le ricette", key="scorta_chiesto_" + pid, width="stretch", help="Da quel momento non ti avviso più per questi medicinali, finché non registri una nuova scatola."):
-        def _fn(m):
-            if m.get("id") in scelti:
-                m.setdefault("scorta", {})["rinnovo_richiesto"] = oggi_.isoformat()
-        def _m(ff):
-            for mm in ff.get("medicinali", []):
-                _fn(mm)
-        _fa_salva(_m, "Salute: ricette chieste")
-        st.session_state["fa_msg"] = "✅ Segnato: non ti avviso più per questi medicinali finché non registri la nuova scatola."
+    if b2.button("✅ Ho chiesto le ricette", key="scorta_chiesto_" + pid, width="stretch", help="La richiesta va nell'archivio e da quel momento non ti avviso più per questi medicinali, finché non registri una nuova scatola."):
+        # se è appena stata aperta in WhatsApp o nella posta, rim_aggiungi conferma quella; altrimenti la aggiunge (il mezzo si corregge nell'archivio)
+        aperta = next((x for x in rim_lista(f, pid) if x.get("stato") == "da_confermare" and x.get("testo") == testo.strip()), None)
+        if aperta:
+            _rim_modifica(lambda ff: rim_conferma(ff, aperta["id"]), "ricette chieste", "Segnato: la richiesta è in «📜 Richieste inviate».")
+        elif rim_registra(rim_voce(pid, "Altro", medico.get("nome", ""), oggetto, testo, tipo="ricette", meds=meds_r, stato="inviata")):
+            st.session_state["rim_msg"] = "✅ Segnato e salvato in «📜 Richieste inviate»: non ti avviso più per questi medicinali finché non registri la nuova scatola."
         st.rerun()
-    tel = medico.get("telefono", "")
-    if tel and "_lv_wa" in globals() and _lv_wa(tel):
-        st.link_button("💬 Oppure mandala su WhatsApp", "https://wa.me/" + _lv_wa(tel) + "?text=" + urllib.parse.quote(testo, safe=""), width="stretch")
-    st.caption("Per copiare il testo tocca l'icona a destra:")
+    tel = next((n for n in (_lv_wa(medico.get("cellulare", "")), _lv_wa(medico.get("telefono", ""))) if n), "") if "_lv_wa" in globals() else ""
+    st.link_button("💬 Oppure mandala su WhatsApp", "https://wa.me/" + tel + "?text=" + urllib.parse.quote(testo, safe=""), width="stretch", key="scorta_wa_" + pid,
+                   on_click=rim_al_tocco, args=(pid, "WhatsApp", medico.get("nome", ""), oggetto, testo), kwargs={"tipo": "ricette", "meds": meds_r})
+    if not tel:
+        st.caption("Non c'è il cellulare del medico: WhatsApp si apre e scegli tu la persona.")
+    st.caption("📜 Quando tocchi la mail o WhatsApp la richiesta si salva da sola in **Richieste inviate**, con giorno, ora e testo.")
+    st.caption("Per copiare il testo tocca l'icona a destra (poi tocca «✅ Ho chiesto le ricette», così resta in archivio):")
     st.code(testo, language=None)
 
 
 def scorta_pagina(pid):
     f, p = _sp_intestazione("💊 Scorte e rinnovo ricette", pid)
     st.markdown(_SCORTA_CSS, unsafe_allow_html=True)
+    rim_recupera(pid)
+    rim_da_confermare(pid)
+    rim_pulsante(pid, "scorte")
+    f = _fa_dati()                                                                        # riletti: il recupero può averli appena aggiornati
     oggi_ = oggi()
     st.caption("Per ogni medicinale scrivi **da quando comincia a prenderlo**, **quante pastiglie ci sono nella scatola** e quante se ne prendono al giorno (di solito le leggo dalla terapia). "
                "Io calcolo **quando finiscono**, ti avviso **prima** e preparo la richiesta per la dottoressa. È una stima: si corregge con «Ne ho contate» e «Ho comprato».")

@@ -354,6 +354,7 @@ def sp_riga_azioni(pid):
         except Exception:
             n_s = 0
         s_ = st.button("💊 Scorte e rinnovo ricette" + (f" · {n_s} in esaurimento" if n_s else ""), key="sp_a_scorte", width="stretch") if "scorta_pagina" in globals() else False
+        r_ = st.button("📜 Richieste inviate al medico", key="sp_a_richieste", width="stretch") if "rim_pagina" in globals() else False
         j_ = st.button("📋 Tutti i dati e documenti", key="sp_a_tutto", width="stretch")
         k_ = st.button("💡 Consigli e informazioni", key="sp_a_consigli", width="stretch") if "scm_pagina" in globals() else False
         a3d, a3d_target = _sp_a3d_dispositivo()
@@ -361,7 +362,7 @@ def sp_riga_azioni(pid):
         st.markdown(f"<a class='sp-a3d' href='{_sp_e(a3d)}' target='{a3d_target}' rel='noopener'><span>🫀</span><b>Anatomia 3D{a3d_nota}</b></a>", unsafe_allow_html=True)
     if a3d.startswith("intent:") and "rc_apri_app_js" in globals():
         rc_apri_app_js()                                          # online siamo in una finestra: l'app si apre dalla pagina principale (utilita.py)
-    for premuto, vista in ((a, "medici"), (b, "critici"), (c, "scheda"), (d, "bambino"), (e, "docsan"), (g, "parametri"), (h, "controlli"), (i_, "esenzioni"), (s_, "scorte"), (j_, "tutto"), (k_, "consigli")):
+    for premuto, vista in ((a, "medici"), (b, "critici"), (c, "scheda"), (d, "bambino"), (e, "docsan"), (g, "parametri"), (h, "controlli"), (i_, "esenzioni"), (s_, "scorte"), (r_, "richieste"), (j_, "tutto"), (k_, "consigli")):
         if premuto:
             st.session_state["sp_modulo"] = {"vista": vista, "pid": pid}
             st.rerun()
@@ -380,7 +381,7 @@ def _sp_intestazione(titolo, pid):
 
 def _sp_dispatch(m):
     vista, pid = m.get("vista"), m.get("pid")
-    {"medici": sp_modulo_medici, "critici": sp_modulo_critici, "scheda": sp_modulo_scheda, "bambino": sp_modulo_bambino, "docsan": sp_modulo_docsan, "parametri": sp_modulo_parametri, "controlli": sp_modulo_controlli, "esenzioni": globals().get("sp_modulo_esenzioni"), "scorte": globals().get("scorta_pagina"), "tutto": globals().get("stt_pagina"), "consigli": globals().get("scm_pagina"), "assunzioni": globals().get("asr_pagina")}.get(vista, lambda _p: None)(pid)
+    {"medici": sp_modulo_medici, "critici": sp_modulo_critici, "scheda": sp_modulo_scheda, "bambino": sp_modulo_bambino, "docsan": sp_modulo_docsan, "parametri": sp_modulo_parametri, "controlli": sp_modulo_controlli, "esenzioni": globals().get("sp_modulo_esenzioni"), "scorte": globals().get("scorta_pagina"), "richieste": globals().get("rim_pagina"), "tutto": globals().get("stt_pagina"), "consigli": globals().get("scm_pagina"), "assunzioni": globals().get("asr_pagina")}.get(vista, lambda _p: None)(pid)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
