@@ -1,6 +1,6 @@
 """Prova dell'invio immediato dei moduli di Lavoro (27/12/2026): appena il modulo è completo si apre l'invio (WhatsApp con il PDF allegato, email con il PDF allegato),
 e dal catalogo si riapre con «📤 Invia». Avvia da sola l'app con dati finti e una finta casella di posta: non parte niente di vero.
-Uso: python3 prova_invio_moduli.py [--senza-casella: l'app non ha una casella di posta sua] (Python con i pacchetti di requirements.txt e playwright). Le schermate vanno in /tmp/prova_moduli."""
+Uso: python3 prova_invio_moduli.py [--senza-casella: l'app non ha una casella di posta sua | --voci: più voci in un modulo e domanda che resta] (Python con i pacchetti di requirements.txt e playwright). Le schermate vanno in /tmp/prova_moduli."""
 import base64, datetime, email, glob, io, json, os, shutil, socketserver, ssl, subprocess, sys, threading, time, urllib.request
 from email import policy
 from zoneinfo import ZoneInfo
@@ -14,6 +14,8 @@ QUI, BASE = os.path.dirname(os.path.abspath(__file__)), "/tmp/prova_moduli"
 PASSWORD, PORTA, PORTA_SMTP = "prova-segreta-123", 8597, 8465
 if "--senza-casella" in sys.argv:                          # le due prove si possono fare insieme
     BASE, PORTA, PORTA_SMTP = BASE + "_2", 8596, 8466
+if "--voci" in sys.argv:
+    BASE, PORTA, PORTA_SMTP = BASE + "_3", 8595, 8467
 ok = tot = 0
 
 
@@ -124,6 +126,63 @@ try:
         pg.wait_for_timeout(12000)
         tocca("Lavoro")
         tocca("📝 Moduli da compilare")
+        if "--voci" in sys.argv:                              # più voci in un foglio solo, e la domanda che resta anche se l'app riparte
+            tocca("Richiesta di permesso – ferie")
+            nome = pg.locator("[class*='st-key-lm_e_'] input[type=text]").first
+            nome.fill("Mario Prova")
+            nome.press("Tab")
+            pg.wait_for_timeout(2000)
+            pg.get_by_text("Permessi L. 104", exact=True).filter(visible=True).first.click()
+            pg.wait_for_timeout(3000)
+            v(pg.get_by_role("button", name="Aggiungi un altro giorno").count() == 2, "due voci scelte: ognuna ha i suoi giorni")
+            tocca("Aggiungi un altro giorno · Permessi L. 104")
+            testo("Sul modulo").evaluate("e=>e.scrollIntoView({block:'center'})")
+            foto("v1_modulo")
+            tocca("💾 Salva")
+            testo("mandalo subito").wait_for()
+            tocca("Manda il PDF")
+            d = pg.evaluate("window.__condiviso") or {}
+            v("• Ferie:" in d.get("testo", "") and "• Permessi L. 104:" in d.get("testo", ""), "il messaggio elenca le due voci")
+            testo("L'hai inviato davvero?").wait_for()
+            pg.wait_for_timeout(2000)
+            pg.goto("about:blank")                             # il telefono ricarica l'app mentre si è in WhatsApp
+            pg.goto(f"http://localhost:{PORTA}/")
+            pg.wait_for_timeout(4000)
+            if pg.locator("input[type=password]").count():
+                pg.locator("input[type=password]").first.fill(PASSWORD)
+                pg.locator("input[type=password]").first.press("Enter")
+                pg.wait_for_timeout(9000)
+            if not pg.get_by_role("button", name="Moduli da compilare").filter(visible=True).count():
+                tocca("Lavoro")
+            foto("v2_lavoro")
+            tocca("l'hai inviato?")
+            testo("L'hai inviato davvero?").wait_for()
+            v(True, "app ripartita da capo: la domanda sull'invio c'è ancora")
+            foto("v3_domanda")
+            a = pg.get_by_label("A chi", exact=True).first
+            a.fill("Fabio Prova")
+            a.press("Tab")
+            pg.wait_for_timeout(2000)
+            tocca("Sì, archivia")
+            testo("Archivio degli invii (1)").wait_for()
+            v(not pg.get_by_text("L'hai inviato davvero?").count(), "confermato: in archivio, e non lo chiede più")
+            fd = BASE + "/dati/dispense/admin.json"            # un invio recuperato dopo, con l'ora approssimata
+            dd = json.load(open(fd))
+            dd["casa"]["moduli_lavoro"]["compilati"][0]["invii"][0]["circa"] = True
+            json.dump(dd, open(fd, "w"))
+            pg.wait_for_timeout(16000)
+            pg.get_by_role("button", name="🔄 Aggiorna").first.evaluate("e=>e.click()")
+            pg.wait_for_timeout(5000)
+            v(testo("verso le").is_visible(), "ora approssimata: si legge «verso le»")
+            testo("scrivi quella esatta").evaluate("e=>e.click()")
+            pg.wait_for_timeout(1500)
+            tocca("Salva l'ora")
+            v(not pg.get_by_text("verso le").count(), "ora esatta salvata")
+            tocca("✏️")
+            v(pg.get_by_role("button", name="Aggiungi un altro giorno").count() == 2, "modifica: le due voci ci sono ancora")
+            v(not pg.locator("[data-testid=stException]").count(), "nessun errore in pagina")
+            b.close()
+            raise SystemExit(0 if ok == tot else 1)
         # ---- permesso: completo → l'invio si apre da solo
         tocca("Richiesta di permesso – ferie")
         nome = pg.get_by_label("Il tuo nome e cognome").first if pg.get_by_label("Il tuo nome e cognome").count() else pg.locator("[class*='st-key-lm_e_'] input[type=text]").first
@@ -218,4 +277,4 @@ try:
         b.close()
 finally:
     app.terminate()
-print(f"{ok}/{tot}")
+    print(f"{ok}/{tot}")

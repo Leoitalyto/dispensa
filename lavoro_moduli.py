@@ -11,6 +11,7 @@ Dove stanno le cose (niente di personale nel codice, che è pubblico):
   · i moduli compilati: d["casa"]["moduli_lavoro"]["compilati"] (solo i dati scritti: il PDF si rifà ogni volta, sempre uguale).
 Prefisso: lm_ / LM_."""
 import base64 as _lm_b64
+import copy as _lm_copia
 import datetime as _lm_dt
 import io as _lm_io
 import re as _lm_re
@@ -136,7 +137,7 @@ def lm_quando(invio):
         return ""
     if invio.get("fuso") != "it":
         d_ = d_.replace(tzinfo=_lm_dt.timezone.utc).astimezone(ZoneInfo("Europe/Rome"))
-    return d_.strftime("%d/%m/%Y alle %H:%M")
+    return d_.strftime("%d/%m/%Y " + ("verso le" if invio.get("circa") else "alle") + " %H:%M")
 
 
 def lm_archivio(m):
@@ -172,16 +173,26 @@ def lm_genera_pdf(modello, sfondo_jpg, valori, firma_png=None):
         for k in ("nome", "cantiere"):
             x, y, xm, f = t[k]
             _lm_scrivi(pg, x, y, xm, v.get(k), f)
-        tipo = v.get("tipo")
-        if tipo in M["caselle"]:
-            cx, cy = M["caselle"][tipo]
-            pg.draw_line((cx - 6, cy - 6), (cx + 6, cy + 6), color=LM_INCHIOSTRO, width=2)
-            pg.draw_line((cx - 6, cy + 6), (cx + 6, cy - 6), color=LM_INCHIOSTRO, width=2)
-        elif tipo == "Altro":
-            x, y, xm, f = t["altro"]
-            _lm_scrivi(pg, x, y, xm, v.get("altro"), f)
+        voci = lm_voci(v)
+        for vc in voci:
+            tipo = vc.get("tipo")
+            if tipo in M["caselle"]:
+                cx, cy = M["caselle"][tipo]
+                pg.draw_line((cx - 6, cy - 6), (cx + 6, cy + 6), color=LM_INCHIOSTRO, width=2)
+                pg.draw_line((cx - 6, cy + 6), (cx + 6, cy - 6), color=LM_INCHIOSTRO, width=2)
+            elif tipo == "Altro":
+                x, y, xm, f = t["altro"]
+                _lm_scrivi(pg, x, y, xm, vc.get("altro"), f)
         testo_p = _lm_latino(lm_testo_periodi(v))
-        if testo_p:
+        riq_firma = M["firma"]
+        if len(voci) > 1:                                         # più voci: una riga per ciascuna, con il suo nome e i suoi giorni
+            x, y, _xm, _f = t["periodo"]
+            righe_p, dim = lm_righe_voci(v)
+            for i, r_ in enumerate(righe_p):
+                _lm_scrivi(pg, x, y + i * (dim + 2) + (2 if i else 0), 545, r_, dim, minimo=6)      # dalla seconda in poi sotto la riga stampata
+            fine = y + (len(righe_p) - 1) * (dim + 2) + 6
+            riq_firma = (riq_firma[0], max(riq_firma[1], min(fine, riq_firma[3] - 28)), riq_firma[2], riq_firma[3])
+        elif testo_p:
             x, y, xm, f = t["periodo"]
             if fitz.get_text_length(testo_p, fontname="helv", fontsize=f) <= (xm - x):
                 _lm_scrivi(pg, x, y, xm, testo_p, f)
@@ -199,7 +210,7 @@ def lm_genera_pdf(modello, sfondo_jpg, valori, firma_png=None):
                 x, y = M["data"][k]
                 _lm_scrivi(pg, x, y, x + 60, s, 11)
         if firma_png:
-            _lm_firma(pg, M["firma"], firma_png)
+            _lm_firma(pg, riq_firma, firma_png)
     else:
         righe = [r for r in (v.get("righe") or []) if any(str(r.get(c) or "").strip() for c, *_ in M["tabella"]["colonne"])]
         T = M["tabella"]
@@ -247,10 +258,38 @@ def lm_pagine(pdf):
         return len(doc)
 
 
+def lm_voci(v):
+    """Le cose chieste nel modulo, ognuna con i suoi giorni: [{"tipo", "altro", "giorni"}], nell'ordine del foglio.
+    I moduli fatti prima del 28/12/2026 ne hanno una sola, scritta in v["tipo"], v["altro"], v["giorni"]."""
+    if v.get("voci"):
+        ordine = LM_PERMESSI + ["Altro"]
+        return sorted(v["voci"], key=lambda x: ordine.index(x["tipo"]) if x.get("tipo") in ordine else 99)
+    return [{"tipo": v.get("tipo"), "altro": v.get("altro"), "giorni": (v.get("giorni") or []) or [{"dal": v.get("dal"), "al": v.get("al")}]}]
+
+
+def lm_nome_voce(x):
+    return ((x.get("altro") or "Altro") if x.get("tipo") == "Altro" else x.get("tipo")) or "Permesso"
+
+
+def lm_testo_voci(v):
+    """«Ferie: 18/01/2027 fino al 30/01/2027», una riga per ogni cosa chiesta."""
+    return [f"{lm_nome_voce(x)}: {lm_testo_periodi(x)}" for x in lm_voci(v)]
+
+
+def lm_doppi(v):
+    """I giorni chiesti in due voci diverse (di solito è una svista)."""
+    visti, doppi = set(), set()
+    for x in lm_voci(v):
+        miei = {a + _lm_dt.timedelta(days=i) for a, b in lm_periodi(x) for i in range((b - a).days + 1)}
+        doppi |= visti & miei
+        visti |= miei
+    return sorted(doppi)
+
+
 def lm_periodi(v):
-    """I giorni chiesti: [(dal, al)] in ordine, uniti se si toccano. Accetta il formato nuovo (v["giorni"]) e quello vecchio (dal/al)."""
+    """I giorni chiesti: [(dal, al)] in ordine, uniti se si toccano. Vale per una voce e per il modulo intero (tutte le voci insieme)."""
     grezzi = []
-    for g in (v.get("giorni") or []) or [{"dal": v.get("dal"), "al": v.get("al")}]:
+    for g in [g for x in lm_voci(v) for g in x.get("giorni") or []]:
         a, b = lm_data(g.get("dal")), lm_data(g.get("al"))
         if a:
             b = b if b and b >= a else a
@@ -295,11 +334,27 @@ def _lm_righe_a_capo(testo, larg, dim):
     return righe + ([cur] if cur else [])
 
 
+LM_RIGHE_VOCI = 5                                          # quante righe di date stanno sopra la firma
+
+
+def lm_righe_voci(v):
+    """(righe, grandezza) per scrivere più voci dopo «A decorrere dal»: il carattere si stringe finché ci stanno."""
+    dim = 10
+    while True:
+        righe = [r for testo in lm_testo_voci(v) for r in _lm_righe_a_capo(_lm_latino(testo), 545 - 160, dim)]
+        if len(righe) <= (LM_RIGHE_VOCI if dim <= 8 else 4) or dim <= 7:
+            return righe, dim
+        dim -= 0.5
+
+
 def lm_titolo(rec):
     """Il nome del modulo compilato (anche per il file)."""
     v = rec.get("valori") or {}
     if rec.get("modello") == "frassati_permessi":
-        tipo = v.get("altro") if v.get("tipo") == "Altro" else v.get("tipo")
+        voci = lm_voci(v)
+        if len(voci) > 1:
+            return " + ".join(lm_titolo({"modello": "frassati_permessi", "valori": x}) for x in voci)
+        tipo = lm_nome_voce(voci[0])
         per = lm_periodi(v)
         if len(per) == 1:
             a, b = per[0]
@@ -323,6 +378,8 @@ def lm_messaggio(rec, destinatario=""):
     v = rec.get("valori") or {}
     saluto = f"Ciao {destinatario.split()[0]}," if destinatario.strip() else "Ciao,"
     if rec.get("modello") == "frassati_permessi":
+        if len(lm_voci(v)) > 1:
+            return f"{saluto} ti mando la richiesta:\n" + "\n".join("• " + r.replace("  ", " ") for r in lm_testo_voci(v)) + f"\nGrazie, {v.get('nome') or ''}".rstrip()
         return f"{saluto} ti mando la richiesta: {lm_titolo(rec)}. Grazie, {v.get('nome') or ''}".strip()
     return f"{saluto} ti mando la scheda ordini abbigliamento ({v.get('mese') or ''}). Grazie, {v.get('riferimento') or v.get('firmatario') or ''}".strip()
 
@@ -333,13 +390,17 @@ def lm_controlla(modello, v):
     if modello == "frassati_permessi":
         if not str(v.get("nome") or "").strip():
             err.append("Scrivi il tuo nome e cognome.")
-        if not v.get("tipo"):
+        voci = lm_voci(v)
+        if not all(x.get("tipo") for x in voci):
             err.append("Scegli cosa chiedi (ferie, permesso…).")
-        if v.get("tipo") == "Altro" and not str(v.get("altro") or "").strip():
-            err.append("Hai scelto «Altro»: scrivi che cosa.")
-        if not lm_periodi(v):
-            err.append("Scegli almeno un giorno («A decorrere dal»).")
-        for g in v.get("giorni") or []:
+        for x in voci:
+            if x.get("tipo") == "Altro" and not str(x.get("altro") or "").strip():
+                err.append("Hai scelto «Altro»: scrivi che cosa.")
+            if x.get("tipo") and not lm_periodi(x):
+                err.append(f"Scegli almeno un giorno per «{lm_nome_voce(x)}».")
+        if len(voci) > 1 and len(lm_righe_voci(v)[0]) > LM_RIGHE_VOCI:
+            err.append("Le date sono troppe per un foglio solo: togli qualche voce e mettila in un secondo modulo.")
+        for g in [g for x in voci for g in x.get("giorni") or []]:
             a, b = lm_data(g.get("dal")), lm_data(g.get("al"))
             if a and b and b < a:
                 err.append(f"«Fino al» {_lm_fmt(b)} è prima di «dal» {_lm_fmt(a)}: controlla le date.")
@@ -378,15 +439,21 @@ def lm_taglia_proposta(mem, nome, articolo):
 def lm_appuntamenti(rec):
     """Le voci per gli appuntamenti di Lavoro (solo per i permessi): una per ogni giorno o periodo chiesto."""
     v = rec.get("valori") or {}
-    per = lm_periodi(v)
-    if rec.get("modello") != "frassati_permessi" or not per:
+    if rec.get("modello") != "frassati_permessi":
         return []
-    tipo = v.get("altro") if v.get("tipo") == "Altro" else v.get("tipo")
     out = []
+    for vc in lm_voci(v):
+        out += _lm_appunt_voce(rec, vc, len(out))
+    return out
+
+
+def _lm_appunt_voce(rec, v, da):
+    """Gli appuntamenti di una sola voce del modulo; da = da che numero partire."""
+    per, tipo, out = lm_periodi(v), lm_nome_voce(v), []
     for i, (a, b) in enumerate(per):
         giorni = (b - a).days + 1
         # prima c'era sempre «Richiesta di permesso – ferie», anche per la L. 104: ora il tipo vero (nel nome) e quale giorno è
-        out.append({"id": f"lm_{rec['id']}_{i}", "nome": tipo or "Permesso",
+        out.append({"id": f"lm_{rec['id']}_{da + i}", "nome": tipo,
                     "funzione": (f"Giorno {i + 1} di {len(per)} chiesti" if len(per) > 1 else "Giorno chiesto") if giorni == 1 else f"Periodo di {giorni} giorni",
                     "telefono": "", "data": a.isoformat(), "ora": "",
                     "luogo": "", "motivo": (f"dal {_lm_fmt(a)} al {_lm_fmt(b)}" if b != a else f"il {_lm_fmt(a)}")
@@ -454,9 +521,7 @@ def lm_riepilogo_anno(compilati, anno):
     for r in compilati or []:
         if r.get("modello") != "frassati_permessi":
             continue
-        v = r.get("valori") or {}
-        tipo = (v.get("altro") or "Altro") if v.get("tipo") == "Altro" else (v.get("tipo") or "Permesso")
-        for a, b in lm_periodi(v):
+        for tipo, a, b in [(lm_nome_voce(x), a, b) for x in lm_voci(r.get("valori") or {}) for a, b in lm_periodi(x)]:
             d_ = a
             while d_ <= b:
                 if d_.year == anno:
@@ -473,8 +538,8 @@ _LM_CSS = """<style>
 .lm-card b{font-size:1rem}.lm-card .lm-s{font-size:.85rem;opacity:.85;margin-top:2px}
 .lm-firma{background:#fff;border-radius:12px;padding:8px;text-align:center}.lm-firma img{max-width:100%;max-height:110px}
 div[class*='st-key-lm_fabio']{border:2px solid #25D366 !important;border-radius:16px !important;background:rgba(37,211,102,.08) !important;padding:10px 12px !important}
-div[class*='st-key-invio_fatto_lm_']{display:none !important}
-.st-key-lm_conferma_box{border:2px solid #f5a623 !important;background:rgba(245,166,35,.10) !important}
+div[class*='st-key-invio_prima_lm_']{display:none !important}
+div[class*='st-key-lm_conferma_box']{border:2px solid #f5a623 !important;background:rgba(245,166,35,.10) !important}
 div[class*='st-key-lm_email_box']{border:2px solid #4aa3ff !important;border-radius:16px !important;background:rgba(74,163,255,.08) !important;padding:10px 12px !important}
 </style>"""
 
@@ -610,46 +675,76 @@ def _lm_nuovo_valori(modello, m):
             "luogo": vv.get("luogo", ""), "riferimento": vv.get("riferimento") or imp.get("nome") or _lm_nome_mio(), "righe": [], "note": "", "firma_in_fondo": False}
 
 
+def _lm_form_giorni(v, k, n, titolo):
+    """I giorni di una voce (n = il suo numero nell'elenco del foglio)."""
+    if titolo:
+        st.markdown(f"📅 **{sc_esc(lm_nome_voce(v))}**")
+    if not v.get("giorni"):
+        v["giorni"] = [{"dal": _lm_dt.date.today().isoformat(), "al": _lm_dt.date.today().isoformat()}]
+    giorni = v["giorni"]
+    for i, g in enumerate(giorni):
+        with st.container(border=True, key=f"{k}g{n}_{i}"):
+            c1, c2 = st.columns(2, gap="small")
+            dal = c1.date_input("A decorrere dal" if i == 0 else "e dal", value=lm_data(g.get("dal")) or _lm_dt.date.today(), format="DD/MM/YYYY", key=f"{k}dal{n}_{i}")
+            al0 = lm_data(g.get("al")) or dal
+            al = c2.date_input("fino al", value=al0 if al0 >= dal else dal, min_value=dal, format="DD/MM/YYYY", key=f"{k}al{n}_{i}")
+            g["dal"], g["al"] = dal.isoformat(), al.isoformat()
+            quanti = (al - dal).days + 1
+            c3, c4 = st.columns([3, 1], gap="small")
+            c3.caption(f"🗓️ {'1 giorno' if quanti == 1 else f'{quanti} giorni di fila'}")
+            if len(giorni) > 1 and c4.button("🗑️", key=f"{k}gdel{n}_{i}", width="stretch", help="Togli questo giorno"):
+                giorni.pop(i)
+                for x in ("dal", "al"):
+                    for j in range(i, len(giorni) + 1):
+                        st.session_state.pop(f"{k}{x}{n}_{j}", None)
+                st.rerun()
+    if st.button("➕ Aggiungi un altro giorno" + (f" · {lm_nome_voce(v)}" if titolo else ""), key=f"{k}gadd{n}", width="stretch"):
+        ultimo = max((lm_data(g.get("al")) for g in giorni if lm_data(g.get("al"))), default=_lm_dt.date.today())
+        nuovo = (ultimo + _lm_dt.timedelta(days=2)).isoformat()
+        giorni.append({"dal": nuovo, "al": nuovo})
+        st.rerun()
+
+
 def _lm_form_permessi(v, k):
     st.markdown("**1 · Chi**")
     v["nome"] = st.text_input("Il/la sottoscritto/a", value=v.get("nome", ""), key=k + "nome")
     v["cantiere"] = st.text_input("del Cantiere / Settore", value=v.get("cantiere", ""), key=k + "cant")
     st.markdown("**2 · Cosa chiedi**")
-    opz = LM_PERMESSI + ["Altro"]
-    v["tipo"] = st.radio("chiede di poter usufruire di", opz, index=opz.index(v["tipo"]) if v.get("tipo") in opz else 3, key=k + "tipo", label_visibility="collapsed")
-    if v["tipo"] == "Altro":
-        v["altro"] = st.text_input("Altro: che cosa", value=v.get("altro", ""), key=k + "altro")
+    st.caption("Puoi sceglierne più di una: per ognuna metti i suoi giorni, e va tutto su un foglio solo.")
+    if not v.get("voci"):                                                         # modulo nuovo, o fatto quando se ne poteva scegliere una sola
+        v["voci"] = lm_voci(v)
+    voci = {x["tipo"]: x for x in v["voci"] if x.get("tipo")}
+    for n, tipo in enumerate(LM_PERMESSI + ["Altro"]):
+        if st.checkbox(tipo, value=tipo in voci, key=f"{k}voce{n}"):
+            if tipo not in voci:                                                  # la voce nuova parte dal giorno dopo quelli già chiesti
+                per = lm_periodi(v) if voci else []
+                dopo = ((per[-1][1] if per else _lm_dt.date.today() + _lm_dt.timedelta(days=6)) + _lm_dt.timedelta(days=1)).isoformat()
+                voci[tipo] = {"tipo": tipo, "altro": "", "giorni": [{"dal": dopo, "al": dopo}]}
+        elif voci.pop(tipo, None):
+            for x in [x for x in st.session_state if str(x).startswith((f"{k}dal{n}_", f"{k}al{n}_"))]:
+                st.session_state.pop(x, None)
+        v["voci"] = list(voci.values())
+    v["voci"] = lm_voci(v) if voci else []
+    if "Altro" in voci:
+        voci["Altro"]["altro"] = st.text_input("Altro: che cosa", value=voci["Altro"].get("altro") or "", key=k + "altro")
     st.markdown("**3 · Quali giorni**")
-    st.caption("Un giorno solo: lascia «fino al» uguale a «dal». Giorni non di fila: tocca «➕ Aggiungi un altro giorno».")
-    if not v.get("giorni"):
-        v["giorni"] = [{"dal": v.get("dal") or _lm_dt.date.today().isoformat(), "al": v.get("al") or v.get("dal") or _lm_dt.date.today().isoformat()}]
-    giorni = v["giorni"]
-    for i, g in enumerate(giorni):
-        with st.container(border=True, key=f"{k}g{i}"):
-            c1, c2 = st.columns(2, gap="small")
-            dal = c1.date_input("A decorrere dal" if i == 0 else "e dal", value=lm_data(g.get("dal")) or _lm_dt.date.today(), format="DD/MM/YYYY", key=f"{k}dal{i}")
-            al0 = lm_data(g.get("al")) or dal
-            al = c2.date_input("fino al", value=al0 if al0 >= dal else dal, min_value=dal, format="DD/MM/YYYY", key=f"{k}al{i}")
-            g["dal"], g["al"] = dal.isoformat(), al.isoformat()
-            n = (al - dal).days + 1
-            c3, c4 = st.columns([3, 1], gap="small")
-            c3.caption(f"🗓️ {'1 giorno' if n == 1 else f'{n} giorni di fila'}")
-            if len(giorni) > 1 and c4.button("🗑️", key=f"{k}gdel{i}", width="stretch", help="Togli questo giorno"):
-                giorni.pop(i)
-                for x in ("dal", "al"):
-                    for j in range(i, len(giorni) + 1):
-                        st.session_state.pop(f"{k}{x}{j}", None)
-                st.rerun()
-    if st.button("➕ Aggiungi un altro giorno", key=k + "gadd", width="stretch"):
-        ultimo = max((lm_data(g.get("al")) for g in giorni if lm_data(g.get("al"))), default=_lm_dt.date.today())
-        nuovo = (ultimo + _lm_dt.timedelta(days=2)).isoformat()
-        giorni.append({"dal": nuovo, "al": nuovo})
-        st.rerun()
-    per = lm_periodi(v)
+    if not voci:
+        st.info("Prima scegli qui sopra che cosa chiedi.")
+    else:
+        st.caption("Un giorno solo: lascia «fino al» uguale a «dal». Giorni non di fila: tocca «➕ Aggiungi un altro giorno».")
+    for x in v["voci"]:
+        _lm_form_giorni(x, k, (LM_PERMESSI + ["Altro"]).index(x["tipo"]), len(voci) > 1)
+    prima = v["voci"][0] if voci else {"tipo": "", "altro": "", "giorni": []}
+    v["tipo"], v["altro"], v["giorni"] = prima["tipo"], prima.get("altro") or "", _lm_copia.deepcopy(prima["giorni"])
+    per = lm_periodi(v) if voci else []
     if per:
         v["dal"], v["al"] = per[0][0].isoformat(), per[-1][1].isoformat()
-        tot = lm_n_giorni(v)
-        st.info(f"Sul modulo: **{lm_testo_periodi(v)}** · in tutto **{tot} {'giorno' if tot == 1 else 'giorni'}**")
+        tot = sum(lm_n_giorni(x) for x in v["voci"])
+        righe = lm_testo_voci(v) if len(voci) > 1 else [lm_testo_periodi(v)]
+        st.info("Sul modulo: " + ("\n\n" if len(righe) > 1 else "") + "\n\n".join(f"**{r}**" for r in righe) + ("\n\nIn" if len(righe) > 1 else " · in") + f" tutto **{tot} {'giorno' if tot == 1 else 'giorni'}**")
+        doppi = lm_doppi(v)
+        if doppi:
+            st.warning("⚠️ Giorni chiesti in due voci: " + ", ".join(_lm_fmt(x) for x in doppi[:5]) + ("…" if len(doppi) > 5 else "") + ". Controlla le date.")
     st.markdown("**4 · Data del modulo**")
     v["data_modulo"] = st.date_input("Torino, il", value=lm_data(v.get("data_modulo")) or _lm_dt.date.today(), format="DD/MM/YYYY", key=k + "dm").isoformat()
     st.caption("«Visto dal Responsabile di Settore» resta vuoto: lo firma lui.")
@@ -753,6 +848,8 @@ def _lm_editor(m):
                 lst = mm["compilati"]
                 for i, x in enumerate(lst):
                     if x.get("id") == rec["id"]:
+                        if x.get("in_sospeso"):
+                            rec["in_sospeso"] = x["in_sospeso"]
                         lst[i] = rec
                         break
                 else:
@@ -803,6 +900,7 @@ def _lm_segna_invio(rec, a, come, pdf=None, quando=None):
         for x in mm["compilati"]:
             if x.get("id") == rec["id"]:
                 x.setdefault("invii", []).append(voce)
+                x.pop("in_sospeso", None)
     _lm_salva(_fn, "inviato a " + a)
 
 
@@ -885,20 +983,39 @@ def _lm_invio_fatto(rec, a, come, pdf, quando=None):
 LM_CANALI = ["WhatsApp", "Email", "Telegram", "SMS", "A mano", "Altro"]
 
 
-def _lm_chiedi(rid, come):
+def _lm_chiedi(rid, come, salva=True):
     """Ricorda che «Condividi» è stato usato, e a che ora: l'app non può sapere se poi hai premuto Invia, quindi lo chiede."""
     st.session_state["lm_chiedi"] = {"id": rid, "come": come, "il": lm_adesso().isoformat(), "n": _lm_uuid.uuid4().hex[:6], "su": True}
+    if not salva:
+        return
+    q = {k_: st.session_state["lm_chiedi"][k_] for k_ in ("come", "il", "n")}
+
+    def _fn(mm):                                                                  # anche nei dati: se tornando da WhatsApp l'app riparte da capo, la domanda c'è ancora
+        for x in mm["compilati"]:
+            if x.get("id") == rid:
+                x["in_sospeso"] = q
+    try:
+        _lm_salva(_fn, "invio da confermare")
+    except Exception:
+        pass
+
+
+def lm_in_sospeso(m):
+    """I moduli per cui è stato aperto «Condividi» e non si sa ancora se sono partiti."""
+    return [r for r in m.get("compilati") or [] if r.get("in_sospeso")]
 
 
 def _lm_conferma(rec, pdf, rn):
     """«L'hai inviato?»: con un tocco va nell'archivio con giorno e ora (che si possono correggere)."""
     q = st.session_state.get("lm_chiedi")
     if not q or q.get("id") != rec["id"]:
+        q = rec.get("in_sospeso")
+    if not q:
         return
     k, quando = f"lm_cf_{rec['id']}_{q['n']}_", _lm_dt.datetime.fromisoformat(q["il"])
     if q.pop("su", None):
-        _lm_porta_a("lm_conferma_box")
-    with st.container(border=True, key="lm_conferma_box"):
+        _lm_porta_a(f"lm_conferma_box_{rec['id']}")
+    with st.container(border=True, key=f"lm_conferma_box_{rec['id']}"):
         st.markdown("**📤 L'hai inviato davvero?**")
         st.caption("L'app non può vedere se hai premuto Invia: confermalo tu e finisce nell'archivio con giorno, ora e copia del PDF.")
         chi = st.text_input("A chi", value=rn if q["come"] == "WhatsApp" else "", key=k + "a")
@@ -913,6 +1030,12 @@ def _lm_conferma(rec, pdf, rn):
         si = c1.button("✅ Sì, archivia", key=k + "si", type="primary", width="stretch")
         if c2.button("✖️ No, non ancora", key=k + "no", width="stretch"):
             st.session_state.pop("lm_chiedi", None)
+            if rec.get("in_sospeso"):
+                def _no(mm):
+                    for x in mm["compilati"]:
+                        if x.get("id") == rec["id"]:
+                            x.pop("in_sospeso", None)
+                _lm_salva(_no, "non ancora inviato")
             st.rerun()
         if si:
             scelto = _lm_dt.datetime.combine(g, o)
@@ -932,7 +1055,7 @@ def _lm_invio_email(rec, imp, pdf):
     with st.container(key=f"lm_email_box_{rid}"):
         st.markdown("**✉️ Oppure mandalo per email**")
         if not inv_email_pronta():
-            with st.container(key=f"invio_fatto_lm_{rid}__mail"):
+            with st.container(key=f"invio_prima_lm_{rid}__mail"):
                 st.button("fatto", key=f"lm_cond_mail_{rid}", on_click=_lm_chiedi, args=(rid, "Email"))
             with st.container(key=f"invio_share_lm_{rid}__mail"):                 # stessi dati del pulsante di WhatsApp
                 st.button("✉️ Manda il PDF per email", key=f"lm_share_mail_{rid}", width="stretch")
@@ -982,20 +1105,20 @@ def _lm_invio(rec, m, pdf):
     with st.container(key=f"lm_fabio_{rec['id']}"):
         st.markdown((f"**💬 Manda a {sc_esc(rn)} su WhatsApp**" if a_lui else "**💬 Mandalo su WhatsApp**") + " · consigliato")
         inv_registra_condivisione(chiave, lm_titolo(rec), msg, [(nome_pdf, "application/pdf", pdf)])
-        with st.container(key=f"invio_fatto_{chiave}"):                           # nascosto: lo preme la pagina quando «Condividi» è andato a buon fine
+        with st.container(key=f"invio_prima_{chiave}"):                          # nascosto: lo preme la pagina appena si apre «Condividi»
             st.button("fatto", key=f"lm_cond_{rec['id']}", on_click=_lm_chiedi, args=(rec["id"], "WhatsApp"))
         with st.container(key=f"invio_share_{chiave}"):
             st.button(f"📤 Manda il PDF{a_lui}", key=f"lm_share_{rec['id']}", type="primary", width="stretch")
         st.markdown("<div class='inv-diag' style='font-size:.82rem;margin:2px 0 6px'></div>", unsafe_allow_html=True)
         st.caption(f"Si apre «Condividi» con il PDF già allegato: tocca **WhatsApp** e poi **{rn}** (di solito è tra i primi in alto).")
         if resp.get("cell"):
-            st.link_button(f"💬 Apri la chat di {rn.split()[0]} (solo il messaggio)", inv_link_whatsapp(resp["cell"], msg), width="stretch")
+            st.link_button(f"💬 Apri la chat di {rn.split()[0]} (solo il messaggio)", inv_link_whatsapp(resp["cell"], msg), width="stretch", on_click=_lm_chiedi, args=(rec["id"], "WhatsApp"))
             st.caption("Utile se «Condividi» non si apre: scarica il PDF qui sotto e allegalo nella chat con la graffetta 📎.")
         else:
             st.caption("Per aprire direttamente la sua chat, scrivi il suo numero in «⚙️ A chi li mandi».")
     _lm_invio_email(rec, imp, pdf)
-    if (st.session_state.get("lm_chiedi") or {}).get("id") != rec["id"]:
-        st.button("✅ L'ho già mandato: archivia giorno e ora", key=f"lm_segna_{rec['id']}", width="stretch", on_click=_lm_chiedi, args=(rec["id"], "WhatsApp"))
+    if (st.session_state.get("lm_chiedi") or {}).get("id") != rec["id"] and not rec.get("in_sospeso"):
+        st.button("✅ L'ho già mandato: archivia giorno e ora", key=f"lm_segna_{rec['id']}", width="stretch", on_click=_lm_chiedi, args=(rec["id"], "WhatsApp", False))
     c1, c2 = st.columns(2, gap="small")
     c1.download_button("⬇️ PDF", pdf, file_name=nome_pdf, mime="application/pdf", key=f"lm_dl_{rec['id']}", width="stretch")
     c2.download_button("⬇️ Foto (JPG)", jpg, file_name=lm_nome_file(rec, "jpg"), mime="image/jpeg", key=f"lm_dlj_{rec['id']}", width="stretch")
@@ -1014,8 +1137,8 @@ def _lm_card(rec, m):
     _date = ""
     if rec.get("modello") == "frassati_permessi" and lm_periodi(_v):              # 📅 quali giorni o quale periodo hai chiesto, scritti per intero
         _tot = lm_n_giorni(_v)
-        _date = (f"<br>📅 <b>{sc_esc(lm_testo_periodi(_v).replace('  fino al  ', ' fino al '))}</b> · {_tot} {'giorno' if _tot == 1 else 'giorni'}"
-                 + (f" · {sc_esc(_v.get('altro') if _v.get('tipo') == 'Altro' else _v.get('tipo') or '')}" if _v.get("tipo") else ""))
+        _date = "".join(f"<br>📅 <b>{sc_esc(lm_testo_periodi(x).replace('  fino al  ', ' fino al '))}</b> · {lm_n_giorni(x)} "
+                        f"{'giorno' if lm_n_giorni(x) == 1 else 'giorni'} · {sc_esc(lm_nome_voce(x))}" for x in lm_voci(_v)) + (f"<br>In tutto: {_tot} giorni" if len(lm_voci(_v)) > 1 else "")
     st.markdown(f"<div class='lm-card'><b>{M['icona']} {sc_esc(lm_titolo(rec))}</b><div class='lm-s'>{sc_esc(M['titolo'])} · {_lm_fmt(quando)}{_date}<br>{sc_esc(stato)}</div></div>",
                 unsafe_allow_html=True)
     c1, c2, c3, c4 = st.columns(4, gap="small")
@@ -1023,11 +1146,11 @@ def _lm_card(rec, m):
         st.session_state["lm_aperto"] = None if aperto else rec["id"]
         st.rerun()
     if c2.button("✏️", key=f"lm_mod_{rec['id']}", width="stretch", help="Modifica"):
-        st.session_state["lm_bozza"] = {"id": rec["id"], "modello": rec["modello"], "valori": dict(rec.get("valori") or {}, righe=[dict(r) for r in (rec.get("valori") or {}).get("righe") or []]),
+        st.session_state["lm_bozza"] = {"id": rec["id"], "modello": rec["modello"], "valori": _lm_copia.deepcopy(rec.get("valori") or {}),
                                         "esistente": True, "creato_il": rec.get("creato_il"), "invii": rec.get("invii") or []}
         st.rerun()
     if c3.button("📄", key=f"lm_dup_{rec['id']}", width="stretch", help="Duplica (parte da questo)"):
-        v = dict(rec.get("valori") or {}, righe=[dict(r) for r in (rec.get("valori") or {}).get("righe") or []])
+        v = _lm_copia.deepcopy(rec.get("valori") or {})
         oggi_ = _lm_dt.date.today().isoformat()
         v["data_modulo" if rec["modello"] == "frassati_permessi" else "data_ordine"] = oggi_
         st.session_state["lm_bozza"] = {"id": _lm_uuid.uuid4().hex[:10], "modello": rec["modello"], "valori": v}
@@ -1117,6 +1240,13 @@ def lm_pagina(c):
     st.caption("Scegli il modulo, rispondi alle domande: l'app scrive sul foglio originale, mette la tua firma e lo mandi a chi serve.")
     if _lm_editor(m) or _lm_pagina_invio(m):
         return
+    sosp = [r for r in lm_in_sospeso(m) if r["id"] != st.session_state.get("lm_aperto")]
+    for rec in sosp:                                                              # aperto «Condividi» ma mai confermato: si chiede qui, in cima, finché non rispondi
+        st.markdown(f"<div class='lm-card'><b>{LM_MODELLI[rec['modello']]['icona']} {sc_esc(lm_titolo(rec))}</b><div class='lm-s'>⏳ invio da confermare</div></div>",
+                    unsafe_allow_html=True)
+        pdf = lm_pdf_di(rec)
+        if pdf:
+            _lm_conferma(rec, pdf, (m["impostazioni"].get("responsabile") or {}).get("nome") or "")
     for mid, M in LM_MODELLI.items():
         if M.get("solo_admin") and not (st.session_state.get("sess") or {}).get("admin"):
             continue
@@ -1127,6 +1257,22 @@ def lm_pagina(c):
     _lm_impostazioni(m)
     _lm_catalogo(m)
     _lm_archivio(m)
+
+
+def _lm_ora_esatta(r, x):
+    """Per un invio archiviato con l'ora approssimata (recuperato dopo): si scrive quella vera, letta nella chat."""
+    k, prima = f"lm_oe_{r['id']}_{str(x.get('registrato'))[-8:].replace(':', '')}_", _lm_dt.datetime.fromisoformat(x["il"])
+    with st.expander("🕓 L'ora è approssimata: scrivi quella esatta"):
+        o = st.time_input("Ora che leggi nella chat", value=prima.time().replace(second=0), step=60, key=k + "o")
+        if st.button("💾 Salva l'ora", key=k + "ok", type="primary", width="stretch"):
+            def _fn(mm):
+                for y in [y for c_ in mm["compilati"] if c_.get("id") == r["id"] for y in c_.get("invii") or []]:
+                    if y.get("registrato") == x.get("registrato"):
+                        y["il"] = _lm_dt.datetime.combine(prima.date(), o).isoformat()
+                        y.pop("circa", None)
+            _lm_salva(_fn, "ora dell'invio corretta")
+            st.toast("✅ Ora salvata")
+            st.rerun()
 
 
 def _lm_archivio(m):
@@ -1147,6 +1293,8 @@ def _lm_archivio(m):
             cp = x.get("copia")
             st.markdown(f"<div class='lm-card'><b>📤 {sc_esc(lm_quando(x))}</b><div class='lm-s'>{sc_esc(lm_titolo(r))}<br>a <b>{sc_esc(x.get('a') or '—')}</b> · "
                         f"{sc_esc(x.get('come') or '')}{'' if cp else ' · senza copia del PDF'}</div></div>", unsafe_allow_html=True)
+            if x.get("circa") and r.get("id"):
+                _lm_ora_esatta(r, x)
             if not cp:
                 continue
             if st.session_state.get("lm_ar_copia") != cp["id"]:                   # la copia si legge solo quando serve: la pagina resta veloce
