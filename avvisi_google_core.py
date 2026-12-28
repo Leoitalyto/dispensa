@@ -538,8 +538,9 @@ def _consumi(leggi, oggi, eventi_google):
 
 # ---------------------------------------------------------------- tutti gli avvisi di un periodo
 def _evento(tipo, uid, t, chiave, canali, oggetto, testo, limite_min):
-    """k = chiave unica (Google la ricorda: lo stesso avviso parte una volta sola); s = dopo quanti minuti di ritardo non serve più mandarlo."""
-    return {"k": f"{tipo}|{uid}|{chiave}", "t": epoca(t), "s": int(limite_min), "u": uid, "c": list(canali), "o": oggetto, "x": testo[:3800]}
+    """k = chiave unica (Google la ricorda: lo stesso avviso parte una volta sola); s = dopo quanti minuti di ritardo non serve più mandarlo.
+    L'apostrofo diventa quello tipografico: CallMeBot (WhatsApp) toglie quello semplice e si leggeva «lapp», «dellemail»."""
+    return {"k": f"{tipo}|{uid}|{chiave}", "t": epoca(t), "s": int(limite_min), "u": uid, "c": list(canali), "o": oggetto, "x": testo.replace("'", "’")[:3800]}
 
 
 def crea_eventi(leggi, da, fino, adesso, chi=None):

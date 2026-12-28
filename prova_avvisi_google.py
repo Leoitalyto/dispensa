@@ -63,6 +63,7 @@ for k in c.CATEGORIE: c.imposta_servizio(capo, k, "google", 1)
 v(sorted(chiavi("google", ORA)) == tutti and not chiavi("github"), "«Tutto a Google»: GitHub non manda più niente")
 t = len(json.dumps(c.crea_pacchetto(leggi, ORA)).encode()); v(t < 400000, f"tutto a Google sta nello spazio gratuito ({t // 1024} KB su 500)")
 capo.pop("avvisi_servizi")
+v(not any("'" in e["x"] for e in P["eventi"]) and any("l’hai" in e["x"] for e in P["eventi"]), "apostrofi che WhatsApp (CallMeBot) non toglie")
 # i consumi
 v(c.valuta_consumi(date(2027, 1, 10), {}, 3)["minuti"] is None, "minuti di GitHub non misurati: lo dice, non li inventa")
 x = c.valuta_consumi(date(2027, 1, 10), {"mese": "2027-01", "minuti": 700, "letto": "2027-01-10"}, 3); v(x["previsti"] == 2170 and x["github_pct"] >= c.SOGLIA_CONSUMO and x["google_pct"] == 3, "previsione a fine mese")
