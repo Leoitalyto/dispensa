@@ -319,7 +319,10 @@ _JS_INVIO = r"""
       else stato('⏳ ' + MSG.apro, 'info');
       if (files.length) stato('⏳ ' + MSG.apro + ' (' + files.length + ' ' + (files.length === 1 ? 'file' : 'file') + ')', 'info');
       var soloTesto = !files.length && (P.files || []).length > 0;
-      w.navigator.share(dati).then(function () { if (soloTesto) stato('⚠️ ' + MSG.solotesto, 'ko'); else { stato('✅ ' + MSG.fatto, 'ok'); var h = d.querySelector('.st-key-invio_fatto_' + m[1] + ' button'); if (h) h.click(); } }).catch(function (err) {
+      /* il pulsante nascosto «invio_prima_» si preme SUBITO, prima di uscire dall'app: al ritorno la pagina può essersi scollegata e il tocco andrebbe perso */
+      var condivisa = w.navigator.share(dati), ap = d.querySelector('.st-key-invio_prima_' + m[1] + ' button');
+      if (ap) ap.click();
+      condivisa.then(function () { if (soloTesto) stato('⚠️ ' + MSG.solotesto, 'ko'); else { stato('✅ ' + MSG.fatto, 'ok'); var h = d.querySelector('.st-key-invio_fatto_' + m[1] + ' button'); if (h) h.click(); } }).catch(function (err) {
         if (err && err.name === 'AbortError') { stato('Annullato: puoi riprovare.', 'info'); return; }
         avviso(MSG.errore); stato('⚠️ ' + MSG.errore + ' [' + ((err && err.name) || 'errore') + ']', 'ko');
       });

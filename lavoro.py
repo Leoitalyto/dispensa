@@ -806,6 +806,11 @@ def schermata_lavoro():
                     st.rerun()
             except Exception:
                 pass
+        if "📝 Moduli da compilare" in voci_viste and "lm_in_sospeso" in globals():      # inviato con «Condividi» ma mai confermato: si vede anche da qui
+            _sosp = lm_in_sospeso(c.get("moduli_lavoro") or {})
+            if _sosp and st.button(f"📤 {'Un modulo' if len(_sosp) == 1 else f'{len(_sosp)} moduli'}: l'hai inviato? Tocca per confermare", key="lv_sospesi", type="primary", width="stretch"):
+                st.session_state["lv_sezione"] = "📝 Moduli da compilare"
+                st.rerun()
         with st.container(key="lv_hub"):
             for i in [0, 1, 2, 3, 4, 9, 5, 6, 7, 8]:                                   # il foglio ore subito dopo le voci generali
                 et = voci[i]
