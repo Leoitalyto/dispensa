@@ -61,7 +61,7 @@ def _avp_nota(d, cat, canali):
     return "" if canali else "🔕 Nessun messaggio: lo vedi solo dentro l'app."
 
 
-def _avp_quando(d, cat):
+def _avp_quando(d, cat, servizio):
     """Quando arriva: i giorni e l'ora scelti col campanellino della sezione, se ce ne sono."""
     core = ag_core()
     icona, nome, quando, sezione = core.CATEGORIE[cat][:4]
@@ -72,7 +72,7 @@ def _avp_quando(d, cat):
         quando += "; il lunedì quelli già scaduti" if cat in ("prodotti", "medicine", "documenti") else ""
     ora = core.cfg_sez(d, sezione).get("ora") if core.minuti_di(core.cfg_sez(d, sezione).get("ora")) is not None else ""
     if cat not in ("dose", "ritardo", "visita", "raccolta", "consumi"):
-        quando += f" · alle {ora or '7:00'}"
+        quando += f" · alle {ora or '7:00'}" if servizio == "google" else f" · dopo le {ora or '7:00'}, di solito verso le 14 o le 22"      # misurato fra il 27/12 e l'1/1: GitHub salta molti avvii
     return quando
 
 
@@ -84,7 +84,7 @@ def avp_righe(d, capo, categorie, chiave=""):
         icona, nome = core.CATEGORIE[cat][:2]
         ora = core.canali_cat(d, cat)
         with st.container(key=f"avp_riga_{chiave}{cat}"):
-            st.markdown(f"<div class='avp-n'>{icona} {html.escape(nome)}</div><div class='avp-q'>{html.escape(_avp_quando(d, cat))}<br>"
+            st.markdown(f"<div class='avp-n'>{icona} {html.escape(nome)}</div><div class='avp-q'>{html.escape(_avp_quando(d, cat, core.servizio_cat(capo, cat)))}<br>"
                         f"Arriva da: <b>{_AVP_SERVIZI[core.servizio_cat(capo, cat)]}</b></div>", unsafe_allow_html=True)
             if pronti:
                 # la chiave cambia con il valore salvato: se la scelta cambia da un'altra parte dell'app, qui si vede quella giusta
@@ -125,7 +125,7 @@ def _avp_sposta(scelte, avviso):
 def _avp_da_dove(d):
     core = ag_core()
     collegato = core.google_collegato(d)
-    st.markdown("- **⏰ Google**: puntuale, controlla ogni 5 minuti.\n- **📨 GitHub**: controlla circa 7 volte al giorno, quindi può arrivare **con ore di ritardo**.\n\n"
+    st.markdown("- **⏰ Google**: puntuale, controlla ogni 5 minuti.\n- **📨 GitHub**: di solito passa due volte al giorno, verso le 14 e verso le 22: gli avvisi del mattino arrivano **nel primo pomeriggio**.\n\n"
                 "Se uno dei due sta finendo il credito gratuito, sposta qui i suoi avvisi sull'altro. Lo spostamento vale da subito e non crea doppioni.")
     if not collegato:
         st.warning("Google non è collegato: adesso manda tutto GitHub. Per collegarlo apri «Collegamento con Google» qui sotto.")
